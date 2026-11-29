@@ -161,7 +161,10 @@ Every requested and archive path is sanitized before use:
 - **Parent traversal** (`../`, `a/../../b`) is rejected with `400`.
 - **NUL bytes** in a path are rejected; paths longer than 4096 bytes are rejected.
 - Empty and `.` components are normalized away.
-- Archive entries whose paths are absolute or contain `..` are skipped entirely.
+- Archive entries whose paths are absolute are read as root-relative, matching
+  how container runtimes extract them (`tar -C / ...` archives, e.g. Nix's
+  `streamLayeredImage` output, name every entry `/nix/store/...`). Entries
+  containing `..` are skipped entirely.
 - `file` refuses to follow symlinks (`400`), so a symlink can never be used to
   escape the layer; `tree` reports symlinks (`kind: "symlink"` with
   `link_target`) and additionally resolves each link to its normalized target as

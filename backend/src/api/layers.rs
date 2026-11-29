@@ -7,7 +7,9 @@
 //! is read as an in-memory stream in a blocking task, with strict caps on the
 //! number of entries, decompressed bytes and the size of a single browsed file.
 //! Requested paths are sanitized (no absolute paths, no `..`, no NUL, no
-//! symlink traversal) before any lookup. See `docs/LAYER_BROWSER.md`.
+//! symlink traversal) before any lookup; archive entries that name an absolute
+//! path are read as root-relative, the same way the container runtimes extract
+//! them. See `docs/LAYER_BROWSER.md`.
 //!
 //! A full scan is expensive, so each layer's merged path map is memoized in
 //! [`crate::layer_cache`]; only the first `tree` request for a digest pays the
@@ -155,10 +157,16 @@ fn sanitize_request_path(raw: &str) -> ApiResult<String> {
     Ok(components.join("/"))
 }
 
-/// Sanitizes a path read from a tar header, rejecting traversal and absolute
-/// paths. Returns `None` for entries that should be skipped.
+/// Sanitizes a path read from a tar header, rejecting traversal. Returns `None`
+/// for entries that should be skipped.
+///
+/// A leading `/` is stripped rather than rejected: the container runtimes treat
+/// an absolute entry name as relative to the extraction root (`filepath.Join`
+/// semantics), and archives built with `tar -C / ...` — Nix's
+/// `streamLayeredImage` among them — legitimately name every entry
+/// `/nix/store/...`. Rejecting those made the whole image browse as empty.
 fn sanitize_entry_path(raw: &str) -> Option<String> {
-    if raw.contains('\0') || raw.starts_with('/') || raw.len() > MAX_PATH_LEN {
+    if raw.contains('\0') || raw.len() > MAX_PATH_LEN {
         return None;
     }
     let mut components = Vec::new();

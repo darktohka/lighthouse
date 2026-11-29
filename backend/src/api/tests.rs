@@ -300,6 +300,44 @@ fn add_symlink<W: Write>(builder: &mut tar::Builder<W>, path: &str, target: &str
     builder.append(&header, &[][..]).expect("append symlink");
 }
 
+/// Appends an entry whose header name is written verbatim, so a leading `/`
+/// survives: `Header::set_path` would not let an absolute name through, while
+/// archives built with `tar -C / ...` (Nix's `streamLayeredImage`) contain
+/// nothing else.
+fn add_raw_file<W: Write>(builder: &mut tar::Builder<W>, path: &str, data: &[u8], mode: u32) {
+    let mut header = tar::Header::new_gnu();
+    {
+        let name = header.as_old_mut().name.as_mut();
+        name.fill(0);
+        name[..path.len()].copy_from_slice(path.as_bytes());
+    }
+    header.set_size(data.len() as u64);
+    header.set_mode(mode);
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_cksum();
+    builder.append(&header, data).expect("append file");
+}
+
+/// A gzip tar whose entries all name absolute paths, like a Nix image layer.
+fn absolute_path_layer_archive() -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    add_raw_file(&mut builder, "/nix/", b"", 0o755);
+    add_raw_file(&mut builder, "/nix/store/", b"", 0o755);
+    add_raw_file(
+        &mut builder,
+        "/nix/store/abc-hello-2.12/bin/hello",
+        b"hi\n",
+        0o555,
+    );
+    add_raw_file(&mut builder, "/nix/store/gone.txt", b"old\n", 0o644);
+    add_raw_file(&mut builder, "/nix/store/.wh.gone.txt", b"", 0o644);
+    builder.finish().expect("finish tar");
+    let tar = builder.into_inner().expect("tar bytes");
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(&tar).expect("gzip write");
+    encoder.finish().expect("finish gzip")
+}
+
 /// A real gzip-compressed tar with nested files, a symlink and whiteouts.
 fn layer_archive() -> Vec<u8> {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -2285,6 +2323,60 @@ async fn layer_browsing_sniffs_zstd_declared_as_plain_tar() {
     assert_eq!(response.status(), StatusCode::OK);
     let content = body_bytes(response).await;
     assert_eq!(content, b"hello layer\n");
+}
+
+#[tokio::test]
+async fn layer_browsing_reads_absolute_entry_paths_as_root_relative() {
+    let (_dir, state, app) = harness().await;
+    let alice = create_user(&state, "alice").await;
+    let layer = absolute_path_layer_archive();
+    let (_, layer_digest) = seed_image(&state, "alice/img", "latest", b"config", &layer).await;
+    let digest = layer_digest.to_string();
+
+    let response = call(
+        &app,
+        Method::GET,
+        &tree_path("alice/img", &digest),
+        Some(actor(&alice)),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let tree = body_json(response).await;
+    assert_eq!(
+        tree_names(&tree),
+        vec!["nix".to_string()],
+        "an absolute `/nix/...` layer must list `nix`, not an empty root"
+    );
+
+    let response = call(
+        &app,
+        Method::GET,
+        &format!("{}?path=nix/store", tree_path("alice/img", &digest)),
+        Some(actor(&alice)),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let store = body_json(response).await;
+    assert_eq!(
+        tree_names(&store),
+        vec!["abc-hello-2.12".to_string()],
+        "an absolute whiteout `/nix/store/.wh.gone.txt` must hide its target"
+    );
+
+    let response = call(
+        &app,
+        Method::GET,
+        &format!(
+            "/api/repositories/alice/img/layers/{digest}/file?path=nix/store/abc-hello-2.12/bin/hello"
+        ),
+        Some(actor(&alice)),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response).await, b"hi\n");
 }
 
 fn tree_path(repo: &str, digest: &str) -> String {
