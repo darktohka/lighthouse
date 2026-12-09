@@ -293,7 +293,10 @@ JSON only, cookie-authenticated. Groups: `auth`, `users`, `namespaces`,
   is shown once and stored only as a hash plus 3-char prefix/suffix.
 - Authorization order for `/v2` requests: owner/member → explicit grant →
   public visibility (pull only) → deny. Pull/push/delete actions map from the
-  HTTP method; `?from=` on a mount additionally requires pull on the source.
+  HTTP method; `?from=` on a mount is a hint only - a blob is mounted whenever
+the registry stores that digest, whichever repository holds it and whether or
+not the actor may read that repository (blobs are content-addressed, so the
+digest already implies the bytes).
 - Anonymous → 401 with `WWW-Authenticate: Basic realm="Lighthouse"`; authenticated
   but unauthorized → 401 with `error="insufficient_scope"` for scope failures,
   403 `DENIED` only for policy denials.

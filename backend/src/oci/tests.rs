@@ -466,6 +466,30 @@ async fn cross_repository_blob_mount() {
 }
 
 #[tokio::test]
+async fn blob_mount_ignores_the_source_repository() {
+    let (_dir, _state, app) = harness().await;
+    let content = b"mountable-anywhere".to_vec();
+    let digest = push_blob(&app, "darktohka/source", &content).await;
+
+    // A source the pusher cannot read - or one that does not exist at all -
+    // still mounts: the digest alone identifies the bytes, so re-uploading them
+    // is never required.
+    for from in ["someone-else/private", "darktohka/does-not-exist"] {
+        let mount = send(
+            &app,
+            Method::POST,
+            &format!("/v2/darktohka/target/blobs/uploads/?mount={digest}&from={from}"),
+            Some(USER),
+            &[],
+            &[],
+        )
+        .await;
+        assert_eq!(mount.status(), StatusCode::CREATED, "from={from}");
+        assert_eq!(header_str(&mount, "docker-content-digest"), digest);
+    }
+}
+
+#[tokio::test]
 async fn upload_cancel_then_status_is_unknown() {
     let (_dir, _state, app) = harness().await;
     let start = send(

@@ -36,14 +36,26 @@ pub async fn start(
     if let Some(mount) = super::query_first(query, "mount") {
         let digest = Digest::parse(mount)?;
         if let Some(from) = super::query_first(query, "from") {
+            // The source repository is a hint, not a permission gate. Blobs are
+            // content-addressed, so a client that names a digest the registry
+            // stores may always mount it - whichever repository holds it, and
+            // whether or not the actor can read that repository. Docker relies
+            // on this to skip re-uploading base-image layers.
             super::validate_name(from)?;
-            super::ensure_authorized(state, actor, from, Action::Pull).await?;
-            if let Some(source) = state.registry.find_repository(from).await?
-                && state
+            let mut mounted = false;
+            if let Some(source) = state.registry.find_repository(from).await? {
+                mounted = state
                     .registry
                     .mount_blob(source.id, repository.id, &digest)
-                    .await?
-            {
+                    .await?;
+            }
+            if !mounted {
+                mounted = state
+                    .registry
+                    .mount_blob_from_store(repository.id, &digest)
+                    .await?;
+            }
+            if mounted {
                 super::log_registry_event(
                     &state.db,
                     info,

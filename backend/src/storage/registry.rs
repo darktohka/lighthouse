@@ -196,6 +196,28 @@ impl Registry {
         Ok(found.is_some())
     }
 
+    /// Mounts a blob into `to_repo_id` when the registry stores it anywhere.
+    ///
+    /// Blobs are content-addressed: knowing the digest means knowing the bytes,
+    /// so the repository that first uploaded a blob is irrelevant and the
+    /// pusher needs no access to it. Returns `false` when no such blob exists.
+    pub async fn mount_blob_from_store(
+        &self,
+        to_repo_id: i64,
+        digest: &Digest,
+    ) -> RegistryResult<bool> {
+        let existing: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM blobs WHERE digest = ? LIMIT 1")
+                .bind(digest.to_string())
+                .fetch_optional(&self.db)
+                .await?;
+        if existing.is_none() {
+            return Ok(false);
+        }
+        self.link_blob(to_repo_id, digest).await?;
+        Ok(true)
+    }
+
     /// Links a blob that already exists in `from_repo_id` into `to_repo_id`.
     /// Returns `false` when the source repository does not hold the blob.
     pub async fn mount_blob(
