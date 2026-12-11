@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react'
 
-import type { AuthConfig } from '../api/schemas'
+import type { AuthConfig, AuthProvider } from '../api/schemas'
 import { auth } from '../api/endpoints'
 
 /** Assumed when the config request fails: the API stays the authority. */
@@ -45,4 +45,26 @@ export function useAuthConfig(): AuthConfig | null {
   }, [])
 
   return config
+}
+
+/**
+ * The only OpenID Connect provider, when password login is off and there is no
+ * choice to present. Sign-in controls should then link straight to the
+ * provider instead of routing through `/login`.
+ */
+export function soleProvider(config: AuthConfig | null): AuthProvider | null {
+  return config !== null &&
+    !config.local_login_enabled &&
+    config.providers.length === 1
+    ? config.providers[0]
+    : null
+}
+
+/** Where a sign-in control points, preserving `returnTo` for the OIDC flow. */
+export function signInHref(config: AuthConfig | null, returnTo?: string): string {
+  const provider = soleProvider(config)
+  if (!provider) return '/login'
+  return returnTo
+    ? `${provider.login_url}?return_to=${encodeURIComponent(returnTo)}`
+    : provider.login_url
 }

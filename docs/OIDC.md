@@ -107,10 +107,12 @@ OIDC_AUTHENTIK_CLIENT_SECRET=...
 2. With exactly one provider and `LOCAL_LOGIN_ENABLED=false`, `GET /login`
    answers `303` straight to `GET /api/auth/oidc/<id>/login` (the backend
    intercepts the route before serving the SPA; when the frontend is served
-   separately it performs the same redirect itself). With several providers
-   each gets a button; with local login enabled the password form is shown as
-   well. `/login?oidc_error=…` is never redirected so the failure message can
-   be displayed.
+   separately it performs the same redirect itself). The web app's **Sign in**
+   button and protected-route redirects link straight to the provider as well,
+   so the sign-in page is never rendered in this configuration. With several
+   providers each gets a button; with local login enabled the password form is
+   shown as well. `/login?oidc_error=…` is never redirected so the failure
+   message can be displayed.
 3. The login endpoint discovers the provider, stores `state`, `nonce` and the
    PKCE verifier in `oidc_login_states` (10 minutes) and redirects to the
    provider's `authorization_endpoint`.

@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { loginFormSchema, verifyCodeFormSchema } from '../api/schemas'
-import type { AuthProvider } from '../api/schemas'
 import { AuthLayout } from '../components/AuthLayout'
 import { CaptchaGate } from '../components/CaptchaField'
 import { AnchorButton, Button } from '../components/primitives/Button'
@@ -10,7 +9,7 @@ import { Flash } from '../components/primitives/Flash'
 import { Spinner } from '../components/primitives/StateViews'
 import { TextInput } from '../components/primitives/TextInput'
 import { useAuth } from '../lib/auth-context'
-import { useAuthConfig } from '../lib/auth-config'
+import { signInHref, soleProvider, useAuthConfig } from '../lib/auth-config'
 import { authErrorMessage, isEmailNotVerified } from '../lib/auth-errors'
 import { validateForm, type FieldErrors } from '../lib/forms'
 
@@ -62,17 +61,15 @@ export function LoginPage() {
     : null
 
   // With a single provider and no password login there is nothing to choose:
-  // go straight to the provider.
-  const soleProvider: AuthProvider | null =
-    config !== null && !config.local_login_enabled && config.providers.length === 1
-      ? config.providers[0]
-      : null
+  // go straight to the provider (full-page, so nothing here ever renders).
+  // A failed callback (`?oidc_error=`) must be shown instead of bouncing back.
+  const sole = oidcError ? null : soleProvider(config)
 
   useEffect(() => {
-    if (soleProvider) {
-      window.location.assign(soleProvider.login_url)
+    if (sole) {
+      window.location.replace(signInHref(config))
     }
-  }, [soleProvider])
+  }, [sole, config])
 
   const resetCaptcha = () => {
     setCaptchaKey((key) => key + 1)
@@ -201,19 +198,13 @@ export function LoginPage() {
     )
   }
 
-  if (soleProvider) {
+  if (sole) {
     return (
-      <AuthLayout
-        title="Sign in to Lighthouse"
-        subtitle={`Redirecting to ${soleProvider.display_name}…`}
-      >
-        <p className="text-sm text-muted" data-testid="oidc-redirect">
-          If you are not redirected automatically,{' '}
-          <a href={soleProvider.login_url} className="text-accent hover:underline">
-            continue with {soleProvider.display_name}
-          </a>
-          .
-        </p>
+      <AuthLayout title="Sign in to Lighthouse">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Spinner />
+          <span>Redirecting to {sole.display_name}…</span>
+        </div>
       </AuthLayout>
     )
   }

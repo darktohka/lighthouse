@@ -2,10 +2,10 @@ import { LightBulbIcon } from '@primer/octicons-react'
 import { Link, NavLink } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth-context'
-import { useAuthConfig } from '../lib/auth-config'
+import { signInHref, soleProvider, useAuthConfig } from '../lib/auth-config'
 import { cx } from '../lib/cx'
 import { AvatarMenu } from './AvatarMenu'
-import { LinkButton } from './primitives/Button'
+import { AnchorButton, LinkButton } from './primitives/Button'
 import { Spinner } from './primitives/StateViews'
 import { SearchBox } from './SearchBox'
 import { ThemeToggle } from './ThemeToggle'
@@ -21,6 +21,12 @@ export function Header() {
   const { status, user } = useAuth()
   const config = useAuthConfig()
   const showRegister = config?.registration_enabled ?? true
+
+  // With a single provider and no password login there is no choice to make:
+  // link straight to the provider instead of routing through `/login`, which
+  // would only show a "Redirecting…" page for a moment.
+  const sole = soleProvider(config)
+  const signIn = signInHref(config)
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-canvas-default">
@@ -64,9 +70,19 @@ export function Header() {
             <AvatarMenu />
           ) : (
             <div className="flex items-center gap-2">
-              <LinkButton to="/login" size="sm">
-                Sign in
-              </LinkButton>
+              {sole ? (
+                <AnchorButton
+                  href={signIn}
+                  size="sm"
+                  aria-label={`Sign in with ${sole.display_name}`}
+                >
+                  Sign in
+                </AnchorButton>
+              ) : (
+                <LinkButton to={signIn} size="sm">
+                  Sign in
+                </LinkButton>
+              )}
               {showRegister ? (
                 <LinkButton to="/register" size="sm" variant="primary">
                   Sign up
