@@ -122,7 +122,7 @@ impl OidcManager {
                     "OpenID Connect discovery failed"
                 );
                 oidc_error(format!(
-                    "could not reach the OpenID provider {:?}",
+                    "could not reach the OpenID provider {:?}: {err}",
                     provider.id
                 ))
             })?;

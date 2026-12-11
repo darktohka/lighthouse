@@ -352,7 +352,11 @@ where
         providers.push(OidcProviderConfig {
             id: id.clone(),
             display_name: value("DISPLAY_NAME").unwrap_or_else(|| id.clone()),
-            issuer: issuer.trim_end_matches('/').to_string(),
+            // Kept verbatim: discovery compares this string against the
+            // `issuer` in `.well-known/openid-configuration` byte for byte, and
+            // providers differ on the trailing slash (authentik advertises
+            // `.../application/o/<slug>/`, Keycloak and Google do not).
+            issuer,
             client_id,
             client_secret: value("CLIENT_SECRET"),
             scopes,
@@ -651,7 +655,9 @@ mod tests {
 
         assert_eq!(providers.len(), 2);
         assert_eq!(providers[0].id, "gitlab");
-        assert_eq!(providers[0].issuer, "https://gitlab.example");
+        // The trailing slash is part of the issuer identity, not noise: the
+        // discovery document is compared against it verbatim.
+        assert_eq!(providers[0].issuer, "https://gitlab.example/");
         assert_eq!(providers[0].client_secret, None);
         assert_eq!(
             providers[0].scopes,
@@ -665,6 +671,21 @@ mod tests {
         assert_eq!(
             providers[0].callback_url("https://registry.example/"),
             "https://registry.example/api/auth/oidc/gitlab/callback"
+        );
+    }
+
+    #[test]
+    fn preserves_the_configured_issuer_verbatim() {
+        // Providers disagree about the trailing slash and the discovery
+        // document is matched byte for byte, so nothing may be normalised.
+        let providers = super::parse_oidc_providers(vars(&[
+            ("OIDC_AUTHENTIK_ISSUER", "https://sso.example/application/o/registry/"),
+            ("OIDC_AUTHENTIK_CLIENT_ID", "id"),
+        ]))
+        .expect("providers");
+        assert_eq!(
+            providers[0].issuer,
+            "https://sso.example/application/o/registry/"
         );
     }
 

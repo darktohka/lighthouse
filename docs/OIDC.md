@@ -38,7 +38,7 @@ OIDC_KEYCLOAK_GROUP_MAPPINGS=[...]         # JSON, see §4
 | Variable | Default | Meaning |
 |---|---|---|
 | `OIDC_PROVIDERS` | auto-discover | Comma-separated provider ids and their order |
-| `OIDC_<ID>_ISSUER` | — | Issuer URL; must match the provider's `iss` exactly |
+| `OIDC_<ID>_ISSUER` | — | Issuer URL; must match the provider's `iss` exactly, trailing slash included |
 | `OIDC_<ID>_CLIENT_ID` | — | Registered client id |
 | `OIDC_<ID>_CLIENT_SECRET` | none | Client secret (confidential client) |
 | `OIDC_<ID>_DISPLAY_NAME` | id | Label on the sign-in button |
@@ -87,6 +87,15 @@ OIDC_GITLAB_ISSUER=https://gitlab.example.com
 OIDC_GITLAB_CLIENT_ID=...
 OIDC_GITLAB_CLIENT_SECRET=...
 OIDC_GITLAB_SCOPES=openid profile email read_api
+```
+
+authentik (the issuer ends in `/application/o/<slug>/` — copy the trailing
+slash, it is compared verbatim):
+
+```dotenv
+OIDC_AUTHENTIK_ISSUER=https://sso.example.com/application/o/registry/
+OIDC_AUTHENTIK_CLIENT_ID=...
+OIDC_AUTHENTIK_CLIENT_SECRET=...
 ```
 
 ---
