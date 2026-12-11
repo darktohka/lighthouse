@@ -35,7 +35,7 @@ backoff for operations that can still collide.
 | `totp_backup_codes` | single-use Argon2id-hashed 2FA recovery codes |
 | `app_passwords` | SHA-256-hashed registry credentials for human accounts; `category_id` groups them |
 | `app_password_categories` | owner-scoped groupings for app passwords |
-| `login_events` | password, service-token, app-password, two-factor and refresh usage history |
+| `login_events` | password, service-token, app-password, two-factor, OIDC and refresh usage history |
 
 ### Namespaces and repositories
 | Table | Purpose |

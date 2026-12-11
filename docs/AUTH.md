@@ -28,7 +28,7 @@ formats and the HTTP surface under `/api/auth`.
 | OIDC login ticket | `oidc_login_tickets` | single-use refresh-token hand-off from the callback to the SPA |
 | OIDC group grant | `oidc_grants` | reconciled namespace/repository access derived from provider groups |
 | MFA token | JWT | short-lived `kind:"mfa"` token for the login second step |
-| Login history | `login_events` | password, service-token, app-password, two-factor and refresh use |
+| Login history | `login_events` | password, service-token, app-password, two-factor, OIDC and refresh use |
 
 ### Credential formats
 
@@ -136,7 +136,9 @@ through extractors:
 | `Admin(ctx)` | `403 forbidden` unless `is_admin` |
 
 `challenge_headers()` advertises `WWW-Authenticate: Basic realm="Lighthouse Registry"`.
-Every Basic service-token or password attempt writes a `login_events` row.
+Every Basic service-token or password attempt writes a `login_events` row, as
+does each successful password, two-factor, OpenID Connect or refresh-token
+sign-in.
 
 ### Anonymous access
 

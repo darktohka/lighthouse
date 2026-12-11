@@ -33,6 +33,7 @@ use crate::auth::middleware::Authenticated;
 use crate::auth::{handlers as auth_handlers, tokens};
 use crate::config::{Config, OidcAccess, OidcProviderConfig, OidcTarget};
 use crate::error::{ApiError, ApiResult};
+use crate::logging;
 use crate::models::User;
 use crate::state::AppState;
 
@@ -325,8 +326,17 @@ async fn callback(
     Path(provider_id): Path<String>,
     Query(query): Query<CallbackQuery>,
     headers: HeaderMap,
+    client_ip: logging::ClientIp,
 ) -> Response {
-    match finish_callback(&state, &provider_id, query, &headers).await {
+    match finish_callback(
+        &state,
+        &provider_id,
+        query,
+        &headers,
+        client_ip.0.as_deref(),
+    )
+    .await
+    {
         Ok(response) => response,
         Err(failure) => {
             tracing::warn!(
@@ -358,6 +368,7 @@ async fn finish_callback(
     provider_id: &str,
     query: CallbackQuery,
     headers: &HeaderMap,
+    ip: Option<&str>,
 ) -> Result<Response, CallbackFailure> {
     if let Some(error) = query.error.as_deref() {
         return Err(CallbackFailure::new(
@@ -440,7 +451,7 @@ async fn finish_callback(
         .map_err(|err| CallbackFailure::new("provisioning_failed", err.message))?;
 
     let (cookie, refresh_token) =
-        auth_handlers::establish_session(state, headers, &user, None, "oidc")
+        auth_handlers::establish_session(state, headers, &user, ip, "oidc")
             .await
             .map_err(|err| CallbackFailure::new("session_failed", err.message))?;
 

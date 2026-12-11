@@ -1716,6 +1716,14 @@ mod tests {
         let (cookie, _) = establish_session(&state, &HeaderMap::new(), &user, None, "oidc")
             .await
             .expect("session");
+        let recorded: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM login_events WHERE user_id = ? AND kind = 'oidc'",
+        )
+        .bind(alice.id)
+        .fetch_one(&state.db)
+        .await
+        .expect("oidc login event");
+        assert_eq!(recorded, 1, "OIDC sign-in must appear in the login history");
         let cookie = cookie
             .to_str()
             .expect("cookie")
