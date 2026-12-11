@@ -22,6 +22,10 @@ export function Header() {
   const config = useAuthConfig()
   const showRegister = config?.registration_enabled ?? true
 
+  // With anonymous access disabled the Explore page and search need a session;
+  // showing them on the sign-in page would only bounce the visitor back.
+  const showExplore = user !== null || config?.anonymous_access_enabled !== false
+
   // With a single provider and no password login there is no choice to make:
   // link straight to the provider instead of routing through `/login`, which
   // would only show a "Redirecting…" page for a moment.
@@ -41,9 +45,11 @@ export function Header() {
         </Link>
 
         <nav aria-label="Main" className="flex items-center gap-1">
-          <NavLink to="/" end className={navLinkClass}>
-            Explore
-          </NavLink>
+          {showExplore ? (
+            <NavLink to="/" end className={navLinkClass}>
+              Explore
+            </NavLink>
+          ) : null}
           {user ? (
             <>
               <NavLink to="/tags" className={navLinkClass}>
@@ -60,9 +66,11 @@ export function Header() {
         </nav>
 
         <div className="ml-auto flex flex-1 items-center justify-end gap-3">
-          <div className="hidden w-full max-w-xs sm:block">
-            <SearchBox />
-          </div>
+          {showExplore ? (
+            <div className="hidden w-full max-w-xs sm:block">
+              <SearchBox />
+            </div>
+          ) : null}
           <ThemeToggle />
           {status === 'loading' ? (
             <Spinner className="text-muted" />
@@ -93,9 +101,11 @@ export function Header() {
         </div>
       </div>
 
-      <div className="border-t border-border px-4 py-2 sm:hidden">
-        <SearchBox />
-      </div>
+      {showExplore ? (
+        <div className="border-t border-border px-4 py-2 sm:hidden">
+          <SearchBox />
+        </div>
+      ) : null}
     </header>
   )
 }

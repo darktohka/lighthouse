@@ -47,6 +47,7 @@ OIDC_KEYCLOAK_GROUP_MAPPINGS=[...]         # JSON, see §4
 | `OIDC_<ID>_ALLOW_SIGNUP` | `true` | Create an account for an unknown subject |
 | `OIDC_<ID>_GROUP_MAPPINGS` | `[]` | JSON array, see §4 |
 | `LOCAL_LOGIN_ENABLED` | `true` | `false` disables password login **and** self-service registration |
+| `ANONYMOUS_ACCESS_ENABLED` | `true` | `false` requires a session for every page and API call; only login, registration and the public config stay open |
 
 `LOCAL_LOGIN_ENABLED=false` without any provider is a startup error.
 

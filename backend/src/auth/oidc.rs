@@ -201,6 +201,7 @@ async fn public_config(State(state): State<AppState>) -> Json<Value> {
         "local_login_enabled": state.config.local_login_enabled,
         "registration_enabled": state.config.registration_enabled
             && state.config.local_login_enabled,
+        "anonymous_access_enabled": state.config.anonymous_access_enabled,
         "two_factor_enabled": state.config.two_factor_enabled,
         "providers": providers,
     }))

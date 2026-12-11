@@ -246,6 +246,12 @@ With a single provider the login page redirects straight to it. The full
 variable reference, group mappings and troubleshooting are in
 [`OIDC.md`](OIDC.md).
 
+To make the whole instance private, set `ANONYMOUS_ACCESS_ENABLED=false`: every
+page and API call then requires a session (public namespaces and anonymous
+`docker pull` stop working), and anonymous visitors are sent to the sign-in page
+or the single provider. The login, registration and public-config endpoints stay
+reachable.
+
 ---
 
 ## Backups

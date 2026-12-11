@@ -184,6 +184,12 @@ names (`alice/more/complicated/app`) and digests (`sha256:…`) survive intact.
 | `/users/:username` | Profile; hosts the personal namespace's description + visibility settings when `is_self` |
 | `/namespaces/:name/settings` | Workspace settings (general, members, delegations); redirects to `/users/{username}` for user accounts |
 
+`AppShell` wraps every route in `AnonymousAccessGate`. When the deployment sets
+`ANONYMOUS_ACCESS_ENABLED=false` it sends anonymous visitors to `/login` from
+every page except the auth flow (`/login`, `/register`, `/forgot-password`,
+`/reset-password`, `/verify-email`, `/oidc/callback`); with a sole provider and
+no local login it navigates straight to that provider instead.
+
 Repository names are variable-length, so a single `/:namespace/*` splat is
 parsed by `parseRepositoryRoute` into one of three views: repository, `…/tags/:tag`
 or `…/layers/:digest`. The last `tags`/`layers` segment before a single trailing

@@ -89,6 +89,13 @@ fn is_anonymous(actor: &AuthContext) -> bool {
     !actor.is_authenticated()
 }
 
+/// True when the caller is anonymous and the deployment has disabled anonymous
+/// access. Public namespaces, public repositories and `subject_type='anonymous'`
+/// grants then apply to nobody: only a signed-in identity may pass.
+fn anonymous_access_denied(state: &AppState, actor: &AuthContext) -> bool {
+    !state.config.anonymous_access_enabled && is_anonymous(actor)
+}
+
 async fn load_namespace(state: &AppState, name: &str) -> Result<Option<NamespaceRow>, ApiError> {
     let namespace = sqlx::query_as::<_, NamespaceRow>(
         "SELECT id, name, owner_user_id, is_public FROM namespaces WHERE name = ? COLLATE NOCASE LIMIT 1",
@@ -304,6 +311,9 @@ pub async fn resolve_namespace_access(
     actor: &AuthContext,
     namespace: &str,
 ) -> Result<AccessResolution, ApiError> {
+    if anonymous_access_denied(state, actor) {
+        return Ok(AccessResolution::none());
+    }
     let Some(namespace) = load_namespace(state, namespace).await? else {
         return Ok(AccessResolution::none());
     };
@@ -351,6 +361,9 @@ pub async fn resolve_repository_access(
     actor: &AuthContext,
     repo_name: &str,
 ) -> Result<AccessResolution, ApiError> {
+    if anonymous_access_denied(state, actor) {
+        return Ok(AccessResolution::none());
+    }
     let namespace_name = repo_name.split('/').next().unwrap_or(repo_name);
     let namespace = load_namespace(state, namespace_name).await?;
     let repository = state

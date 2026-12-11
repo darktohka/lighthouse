@@ -5130,3 +5130,48 @@ async fn attestations_do_not_leak_between_repositories_sharing_an_image() {
         "an attestation pushed to one repository must not appear in another"
     );
 }
+
+#[tokio::test]
+async fn anonymous_access_disabled_gates_api_but_keeps_sign_in_open() {
+    let (_dir, state) = test_state_with(|config| {
+        config.anonymous_access_enabled = false;
+    })
+    .await;
+    let app = crate::routes::build(state.clone());
+
+    // The public config still reports the deployment's setting to the login page.
+    let config = call(&app, Method::GET, "/api/auth/config", None, None).await;
+    assert_eq!(config.status(), StatusCode::OK);
+    assert_eq!(
+        body_json(config).await["anonymous_access_enabled"],
+        json!(false)
+    );
+
+    // Every other control-plane endpoint rejects anonymous callers.
+    let blocked = call(&app, Method::GET, "/api/namespaces", None, None).await;
+    assert_eq!(blocked.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(body_json(blocked).await["error"]["code"], "unauthorized");
+
+    // A signed-in identity passes the gate as before.
+    let alice = create_user(&state, "alice").await;
+    let allowed = call(
+        &app,
+        Method::GET,
+        "/api/namespaces",
+        Some(actor(&alice)),
+        None,
+    )
+    .await;
+    assert_eq!(allowed.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn anonymous_access_is_enabled_by_default() {
+    let (_dir, _state, app) = harness().await;
+    let config = call(&app, Method::GET, "/api/auth/config", None, None).await;
+    assert_eq!(config.status(), StatusCode::OK);
+    assert_eq!(
+        body_json(config).await["anonymous_access_enabled"],
+        json!(true)
+    );
+}

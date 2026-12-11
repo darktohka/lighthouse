@@ -620,7 +620,7 @@ Full behaviour is in [`OIDC.md`](OIDC.md).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/auth/config` | none | `{local_login_enabled, registration_enabled, providers:[{id, display_name, login_url}]}` (also `/auth/oidc/providers`) |
+| GET | `/auth/config` | none | `{local_login_enabled, registration_enabled, anonymous_access_enabled, providers:[{id, display_name, login_url}]}` (also `/auth/oidc/providers`) |
 | GET | `/auth/oidc/{provider}/login?return_to=/path` | none | `303` to the provider's authorization endpoint |
 | GET | `/auth/oidc/{provider}/callback` | none | code exchange + ID-token verification; `303` to `/oidc/callback?ticket=…` (or `/login?oidc_error=…`) and sets the access cookie |
 | POST | `/auth/oidc/complete` | none | `{ticket}` → `{user, refresh_token}`, mirroring `/auth/login` |
@@ -629,3 +629,9 @@ Full behaviour is in [`OIDC.md`](OIDC.md).
 `registration_enabled` is false whenever `LOCAL_LOGIN_ENABLED=false`;
 `POST /auth/login`, `/auth/login/2fa` and `/auth/register` then answer `403`
 with `local_login_disabled` / `registration_disabled`.
+
+When `ANONYMOUS_ACCESS_ENABLED=false`, every other `/api` route answers `401
+unauthorized` for an anonymous caller; only the sign-in, registration,
+password-recovery, captcha, registry-token and public-config routes above stay
+reachable. OCI `/v2` authorization likewise grants anonymous callers nothing,
+so `docker login` is required before any pull.

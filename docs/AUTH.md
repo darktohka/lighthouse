@@ -138,6 +138,24 @@ through extractors:
 `challenge_headers()` advertises `WWW-Authenticate: Basic realm="Lighthouse Registry"`.
 Every Basic service-token or password attempt writes a `login_events` row.
 
+### Anonymous access
+
+`ANONYMOUS_ACCESS_ENABLED` defaults to `true`. Setting it to `false` makes the
+deployment private:
+
+- Every `/api/*` call without a signed-in identity answers `401
+  authentication required`, except the login, registration, password-recovery,
+  captcha, registry-token and public-config (`/api/auth/config`,
+  `/api/auth/oidc/providers`) endpoints needed to sign in.
+- OCI `/v2` authorization treats anonymous callers as having no access, so
+  public namespaces, public repositories and `subject_type='anonymous'` grants
+  no longer apply. An anonymous bearer token is answered `403 DENIED` and a
+  request without credentials gets the usual `401` challenge, so `docker login`
+  is required.
+- The web UI sends anonymous visitors to `/login` from every page except the
+  sign-in flow. With `LOCAL_LOGIN_ENABLED=false` and exactly one provider it
+  navigates straight to that provider instead.
+
 ---
 
 ## 4. Endpoint reference (`/api/auth`, `/api/app-passwords`)
@@ -150,7 +168,7 @@ All responses are JSON. Errors use the control-plane envelope
 | POST | `/register` | no | `201 {user}` | validates captcha + input; creates user + personal namespace (unverified); sends verification mail; `403 registration_disabled` when `REGISTRATION_ENABLED=false` or `LOCAL_LOGIN_ENABLED=false` |
 | POST | `/login` | no | `200 {user, refresh_token}` + cookie, or `200 {two_factor_required:true, mfa_token}` | `identifier` may be username or e-mail; with TOTP enabled and no `code`, returns the 2FA challenge and sets no cookie; `403 local_login_disabled` when `LOCAL_LOGIN_ENABLED=false` |
 | POST | `/login/2fa` | no | `200 {user, refresh_token}` + cookie | consumes `mfa_token` plus a TOTP or backup code; charged to the `login` bucket |
-| GET | `/config` (also `/oidc/providers`) | no | `200 {local_login_enabled, registration_enabled, providers:[{id,display_name,login_url}]}` | drives the sign-in page; `registration_enabled` is false when local login is off |
+| GET | `/config` (also `/oidc/providers`) | no | `200 {local_login_enabled, registration_enabled, anonymous_access_enabled, providers:[{id,display_name,login_url}]}` | drives the sign-in page; `registration_enabled` is false when local login is off; `anonymous_access_enabled` is false when every page and API call requires a session |
 | GET | `/oidc/{provider}/login` | no | `303` to the provider | optional `?return_to=/local/path` |
 | GET | `/oidc/{provider}/callback` | no | `303` to `/oidc/callback?ticket=…` + access cookie, or `/login?oidc_error=…` | code exchange, ID-token verification, provisioning and group reconciliation |
 | POST | `/oidc/complete` | no | `200 {user, refresh_token}` | consumes the single-use callback ticket; mirrors `/login` |

@@ -628,6 +628,8 @@ export type AuthProvider = v.InferOutput<typeof authProviderSchema>
 export const authConfigSchema = v.object({
   local_login_enabled: v.boolean(),
   registration_enabled: v.boolean(),
+  /** False when the deployment requires sign-in for every page and API call. */
+  anonymous_access_enabled: v.boolean(),
   /** False when `TWO_FACTOR_ENABLED=false`; hides and disables 2FA. */
   two_factor_enabled: v.boolean(),
   providers: v.array(authProviderSchema),

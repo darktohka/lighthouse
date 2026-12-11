@@ -43,6 +43,9 @@ repository row, then evaluates rules **first match wins**:
 | 4 | `repositories.is_public = 1` **and** `namespaces.is_public = 1` | **pull only** |
 | 5 | otherwise | no access |
 
+When `ANONYMOUS_ACCESS_ENABLED=false`, an anonymous actor is denied before rules
+1–5 are evaluated; only a signed-in identity can obtain access.
+
 Notes:
 
 - Grants only *add* access; they never revoke. Ownership (rule 1) therefore beats

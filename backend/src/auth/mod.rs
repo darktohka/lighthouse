@@ -121,6 +121,7 @@ pub(crate) mod test_support {
             trusted_proxy_cidrs: Vec::new(),
             registration_enabled: true,
             local_login_enabled: true,
+            anonymous_access_enabled: true,
             two_factor_enabled: true,
             oidc_providers: Vec::new(),
             email_enabled: false,

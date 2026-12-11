@@ -1358,6 +1358,68 @@ mod auth_flow {
         );
         assert!(header_str(&response, "www-authenticate").starts_with("Basic realm="));
     }
+
+    #[tokio::test]
+    async fn anonymous_access_disabled_denies_anonymous_oci_pull() {
+        let (_dir, state) = crate::auth::test_support::test_state_with(|config| {
+            config.anonymous_access_enabled = false;
+        })
+        .await;
+        create_user(&state, USER).await;
+        let app = crate::routes::build(state.clone());
+        sqlx::query("UPDATE namespaces SET is_public = 1 WHERE name = ? COLLATE NOCASE")
+            .bind(USER)
+            .execute(&state.db)
+            .await
+            .expect("public namespace");
+
+        let config = b"cfg".to_vec();
+        let layer = b"layer".to_vec();
+        let config_digest = push_blob(&app, "darktohka/public", &config).await;
+        let layer_digest = push_blob(&app, "darktohka/public", &layer).await;
+        let body = oci_manifest(&config_digest, config.len(), &layer_digest, layer.len());
+        push_manifest(
+            &app,
+            "darktohka/public",
+            "latest",
+            media_types::OCI_IMAGE_MANIFEST,
+            &body,
+        )
+        .await;
+
+        // Without credentials the client receives the usual challenge, which is
+        // what prompts `docker login`.
+        let challenged = send(
+            &app,
+            Method::GET,
+            "/v2/darktohka/public/manifests/latest",
+            None,
+            &[("accept", media_types::OCI_IMAGE_MANIFEST)],
+            &[],
+        )
+        .await;
+        assert_eq!(challenged.status(), StatusCode::UNAUTHORIZED);
+        assert!(header_str(&challenged, "www-authenticate").contains("Bearer realm="));
+
+        // An anonymous registry token carries no identity, so the public
+        // repository is no longer pullable and the registry denies instead of
+        // re-challenging (which would make docker loop).
+        let token = anonymous_token(&app, "repository:darktohka/public:pull").await;
+        let denied = send(
+            &app,
+            Method::GET,
+            "/v2/darktohka/public/manifests/latest",
+            None,
+            &[
+                ("authorization", &format!("Bearer {token}")),
+                ("accept", media_types::OCI_IMAGE_MANIFEST),
+            ],
+            &[],
+        )
+        .await;
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert!(denied.headers().get("www-authenticate").is_none());
+    }
 }
 
 #[tokio::test]
