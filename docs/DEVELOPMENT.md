@@ -8,7 +8,7 @@ How to run Lighthouse locally and iterate on it.
 
 | Tool | Version | Notes |
 |---|---|---|
-| Rust | 1.98+ (edition 2024) | `rustup toolchain install stable` |
+| Rust | 1.100+ (edition 2024) | `rustup toolchain install stable` |
 | Bun | 1.2+ | `curl -fsSL https://bun.sh/install \| bash` |
 | Docker | optional | only for the container path and for `docker push` testing |
 | `sqlite3` | optional | inspecting `database/lighthouse.db` |
