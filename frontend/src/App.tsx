@@ -11,6 +11,7 @@ import { LoginPage } from './pages/LoginPage'
 import { NamespacePage } from './pages/NamespacePage'
 import { NamespaceSettingsPage } from './pages/NamespaceSettingsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { OidcCallbackPage } from './pages/OidcCallbackPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { RepositoryCreatePage } from './pages/RepositoryCreatePage'
@@ -36,6 +37,7 @@ export default function App() {
           <Route index element={<ExplorePage />} />
           <Route path="explore" element={<ExplorePage />} />
           <Route path="login" element={<LoginPage />} />
+          <Route path="oidc/callback" element={<OidcCallbackPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />

@@ -23,6 +23,10 @@ formats and the HTTP surface under `/api/auth`.
 | App password | `app_passwords` | per-account registry credential, SHA-256 at rest |
 | Registry token | JWT | stateless HS256 bearer token for `/v2` |
 | Registry refresh token | `registry_refresh_tokens` | offline token stored by `docker login` as `identitytoken`; reused unchanged until it expires or is revoked |
+| OpenID Connect identity | `oidc_identities` | `(provider, subject)` → local user, plus the last-seen profile and groups |
+| OIDC login state | `oidc_login_states` | `state`, `nonce`, PKCE verifier and `return_to` for one authorization round trip |
+| OIDC login ticket | `oidc_login_tickets` | single-use refresh-token hand-off from the callback to the SPA |
+| OIDC group grant | `oidc_grants` | reconciled namespace/repository access derived from provider groups |
 | MFA token | JWT | short-lived `kind:"mfa"` token for the login second step |
 | Login history | `login_events` | password, service-token, app-password, two-factor and refresh use |
 
@@ -143,9 +147,14 @@ All responses are JSON. Errors use the control-plane envelope
 
 | Method | Path | Auth | Success | Notes |
 |---|---|---|---|---|
-| POST | `/register` | no | `201 {user}` | validates captcha + input; creates user + personal namespace (unverified); sends verification mail |
-| POST | `/login` | no | `200 {user, refresh_token}` + cookie, or `200 {two_factor_required:true, mfa_token}` | `identifier` may be username or e-mail; with TOTP enabled and no `code`, returns the 2FA challenge and sets no cookie |
+| POST | `/register` | no | `201 {user}` | validates captcha + input; creates user + personal namespace (unverified); sends verification mail; `403 registration_disabled` when `REGISTRATION_ENABLED=false` or `LOCAL_LOGIN_ENABLED=false` |
+| POST | `/login` | no | `200 {user, refresh_token}` + cookie, or `200 {two_factor_required:true, mfa_token}` | `identifier` may be username or e-mail; with TOTP enabled and no `code`, returns the 2FA challenge and sets no cookie; `403 local_login_disabled` when `LOCAL_LOGIN_ENABLED=false` |
 | POST | `/login/2fa` | no | `200 {user, refresh_token}` + cookie | consumes `mfa_token` plus a TOTP or backup code; charged to the `login` bucket |
+| GET | `/config` (also `/oidc/providers`) | no | `200 {local_login_enabled, registration_enabled, providers:[{id,display_name,login_url}]}` | drives the sign-in page; `registration_enabled` is false when local login is off |
+| GET | `/oidc/{provider}/login` | no | `303` to the provider | optional `?return_to=/local/path` |
+| GET | `/oidc/{provider}/callback` | no | `303` to `/oidc/callback?ticket=…` + access cookie, or `/login?oidc_error=…` | code exchange, ID-token verification, provisioning and group reconciliation |
+| POST | `/oidc/complete` | no | `200 {user, refresh_token}` | consumes the single-use callback ticket; mirrors `/login` |
+| GET | `/oidc/identities` | required | `200 {identities:[{provider,email,last_login_at}]}` | providers linked to the caller |
 | POST | `/logout` | cookie/refresh | `204` | revokes session, clears cookie |
 | POST | `/refresh` | refresh token | `200 {refresh_token}` + cookie | rotates the refresh secret |
 | GET | `/me` | required | `200 {user, namespaces}` | namespaces owned or joined |
@@ -190,7 +199,8 @@ under `/api/auth/captcha` (`POST /challenge`, `/redeem`, `/consume`). `GET
 | `invalid_two_factor_code` | 401 | wrong, expired or already-used TOTP / backup code |
 | `unauthorized` | 401 | missing/expired session |
 | `email_not_verified` | 403 | login before e-mail verification |
-| `registration_disabled` | 403 | `REGISTRATION_ENABLED=false` |
+| `registration_disabled` | 403 | `REGISTRATION_ENABLED=false` or `LOCAL_LOGIN_ENABLED=false` |
+| `local_login_disabled` | 403 | password login attempted while `LOCAL_LOGIN_ENABLED=false` |
 | `forbidden` | 403 | admin required |
 | `username_taken` / `namespace_taken` / `email_taken` / `conflict` | 409 | duplicate identity |
 | `rate_limited` | 429 | login/register/forgot-password bucket exhausted |
@@ -482,3 +492,22 @@ parameters are comma-separated and joining them would be ambiguous to parse.
 The token endpoint's own challenge is not affected: a request that carries
 Basic credentials which do not authenticate is answered `401` with a Basic
 challenge.
+
+---
+
+## 12. OpenID Connect
+
+OpenID Connect providers are configured with `OIDC_<ID>_*` environment variables
+and implement the authorization-code flow with PKCE, discovery, JWKS
+verification and UserInfo. `LOCAL_LOGIN_ENABLED=false` removes password login and
+self-service registration entirely; with exactly one provider the login page
+redirects to it automatically.
+
+Accounts are keyed by `(provider, subject)` in `oidc_identities`, provisioned
+from the claims when unknown (`ALLOW_SIGNUP`) and refreshed on every login.
+Group claims can be mapped to `pull`, `push` or `manage` access on namespaces
+and repositories through `OIDC_<ID>_GROUP_MAPPINGS`; the grants are reconciled
+on every sign-in.
+
+The full reference — variables, provider examples, mapping format, endpoints,
+security properties and troubleshooting — is in [`OIDC.md`](OIDC.md).

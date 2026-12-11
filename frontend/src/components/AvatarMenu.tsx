@@ -43,7 +43,9 @@ export function AvatarMenu() {
 
   const handleLogout = () => {
     setOpen(false);
-    void logout().then(() => navigate("/login"));
+    // Land on the public explore page: with a single OIDC provider `/login`
+    // redirects straight back into the identity provider.
+    void logout().then(() => navigate("/"));
   };
 
   return (

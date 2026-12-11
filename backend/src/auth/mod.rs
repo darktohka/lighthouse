@@ -5,6 +5,7 @@ pub mod app_passwords;
 pub mod handlers;
 pub mod ip_ranges;
 pub mod middleware;
+pub mod oidc;
 pub mod password;
 pub mod registry;
 pub mod registry_refresh;
@@ -66,6 +67,7 @@ pub fn router() -> Router<AppState> {
     let mut router = handlers::router()
         .merge(middleware::router())
         .merge(password::router())
+        .merge(oidc::router())
         .merge(service_accounts::router())
         .merge(sessions::router())
         .merge(token_endpoint::router())
@@ -118,6 +120,8 @@ pub(crate) mod test_support {
             trust_proxy: true,
             trusted_proxy_cidrs: Vec::new(),
             registration_enabled: true,
+            local_login_enabled: true,
+            oidc_providers: Vec::new(),
             email_enabled: false,
             brevo_api_key: None,
             brevo_sender_email: "noreply@example.com".to_string(),

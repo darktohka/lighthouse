@@ -2,6 +2,7 @@ import { LightBulbIcon } from '@primer/octicons-react'
 import { Link, NavLink } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth-context'
+import { useAuthConfig } from '../lib/auth-config'
 import { cx } from '../lib/cx'
 import { AvatarMenu } from './AvatarMenu'
 import { LinkButton } from './primitives/Button'
@@ -18,6 +19,8 @@ function navLinkClass({ isActive }: { isActive: boolean }): string {
 
 export function Header() {
   const { status, user } = useAuth()
+  const config = useAuthConfig()
+  const showRegister = config?.registration_enabled ?? true
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-canvas-default">
@@ -64,9 +67,11 @@ export function Header() {
               <LinkButton to="/login" size="sm">
                 Sign in
               </LinkButton>
-              <LinkButton to="/register" size="sm" variant="primary">
-                Sign up
-              </LinkButton>
+              {showRegister ? (
+                <LinkButton to="/register" size="sm" variant="primary">
+                  Sign up
+                </LinkButton>
+              ) : null}
             </div>
           )}
         </div>

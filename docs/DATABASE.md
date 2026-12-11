@@ -106,6 +106,36 @@ Indexes:
 | `idx_registry_refresh_tokens_app_password` | `app_password_id` | |
 | `idx_registry_refresh_tokens_service_account` | `service_account_id` | |
 
+### OpenID Connect
+| Table | Purpose |
+|---|---|
+| `oidc_identities` | `(provider, subject)` → local user, plus last-seen profile and groups |
+| `oidc_login_states` | `state`, `nonce`, PKCE verifier and `return_to` for one authorization round trip |
+| `oidc_login_tickets` | single-use refresh-token hand-off from the callback to the SPA |
+| `oidc_grants` | reconciled namespace/repository access derived from provider groups |
+
+| Column | Type | Notes |
+|---|---|---|
+| `oidc_identities.provider`, `subject` | TEXT | unique together; the only stable identity key |
+| `oidc_identities.groups` | TEXT | JSON array of the groups last reported by the provider |
+| `oidc_login_states.expires_at` | TEXT | 10 minutes after the login redirect (state is single-use) |
+| `oidc_login_tickets.expires_at`, `used_at` | TEXT | two-minute lifetime; `used_at` set on exchange |
+| `oidc_grants.namespace_name`, `repository_name` | TEXT | exactly one is set (`CHECK`); matched case-insensitively |
+| `oidc_grants.access` | TEXT | `pull`, `push` or `manage` |
+
+Indexes:
+
+| Index | Columns | Kind |
+|---|---|---|
+| `idx_oidc_identities_subject` | `provider, subject` | unique |
+| `idx_oidc_identities_user` | `user_id, provider` | unique |
+| `idx_oidc_identities_email` | `email COLLATE NOCASE` | |
+| `idx_oidc_login_states_expires` | `expires_at` | |
+| `idx_oidc_login_tickets_expires` | `expires_at` | |
+| `idx_oidc_grants_user` | `user_id` | |
+| `idx_oidc_grants_namespace` | `namespace_name COLLATE NOCASE` | |
+| `idx_oidc_grants_repository` | `repository_name COLLATE NOCASE` | |
+
 ### Service-account IP ranges
 | Table | Purpose |
 |---|---|
@@ -207,6 +237,9 @@ Migrations run in filename order at startup.
 - `0008_app_password_categories.sql` creates `app_password_categories`
   (owner-scoped, unique `(owner_user_id, name COLLATE NOCASE)`) and adds the
   nullable `app_passwords.category_id` reference with `ON DELETE SET NULL`.
+- `0010_oidc.sql` creates `oidc_identities`, `oidc_login_states`,
+  `oidc_login_tickets` and `oidc_grants` for OpenID Connect sign-in; all four
+  cascade from `users`.
 
 ## Maintenance
 

@@ -64,6 +64,7 @@ struct Flags {
 #[derive(sqlx::FromRow)]
 struct NamespaceRow {
     id: i64,
+    name: String,
     owner_user_id: Option<i64>,
     is_public: bool,
 }
@@ -75,13 +76,22 @@ fn access_from(flags: Option<Flags>) -> Option<Access> {
     })
 }
 
+/// Maps an OIDC grant level onto the permission flags. Every level can pull;
+/// `push` and `manage` can write (and therefore delete).
+fn access_from_level(level: &str) -> Access {
+    Access {
+        can_pull: true,
+        can_push: matches!(level, "push" | "manage"),
+    }
+}
+
 fn is_anonymous(actor: &AuthContext) -> bool {
     !actor.is_authenticated()
 }
 
 async fn load_namespace(state: &AppState, name: &str) -> Result<Option<NamespaceRow>, ApiError> {
     let namespace = sqlx::query_as::<_, NamespaceRow>(
-        "SELECT id, owner_user_id, is_public FROM namespaces WHERE name = ? COLLATE NOCASE LIMIT 1",
+        "SELECT id, name, owner_user_id, is_public FROM namespaces WHERE name = ? COLLATE NOCASE LIMIT 1",
     )
     .bind(name)
     .fetch_optional(&state.db)
@@ -204,6 +214,58 @@ async fn service_repository_grant(
     Ok(access_from(flags))
 }
 
+/// Highest OIDC group grant for a namespace. Namespace-wide grants apply to
+/// every repository inside it.
+async fn oidc_namespace_grant(
+    state: &AppState,
+    namespace_name: &str,
+    actor: &AuthContext,
+) -> Result<Option<Access>, ApiError> {
+    let Some(user_id) = actor.user_id else {
+        return Ok(None);
+    };
+    let level: Option<String> = sqlx::query_scalar(
+        "SELECT access FROM oidc_grants \
+         WHERE user_id = ? AND namespace_name = ? COLLATE NOCASE \
+         ORDER BY CASE access WHEN 'manage' THEN 3 WHEN 'push' THEN 2 ELSE 1 END DESC \
+         LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(namespace_name)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(level.as_deref().map(access_from_level))
+}
+
+/// Highest OIDC group grant for a repository: either an exact repository grant
+/// or a grant on the namespace that contains it.
+async fn oidc_repository_grant(
+    state: &AppState,
+    repository_name: &str,
+    actor: &AuthContext,
+) -> Result<Option<Access>, ApiError> {
+    let Some(user_id) = actor.user_id else {
+        return Ok(None);
+    };
+    let namespace_name = repository_name
+        .split('/')
+        .next()
+        .unwrap_or(repository_name);
+    let level: Option<String> = sqlx::query_scalar(
+        "SELECT access FROM oidc_grants \
+         WHERE user_id = ? \
+           AND (repository_name = ? COLLATE NOCASE OR namespace_name = ? COLLATE NOCASE) \
+         ORDER BY CASE access WHEN 'manage' THEN 3 WHEN 'push' THEN 2 ELSE 1 END DESC \
+         LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(repository_name)
+    .bind(namespace_name)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(level.as_deref().map(access_from_level))
+}
+
 /// Effective access to a scope together with how it was obtained. `explicit`
 /// distinguishes ownership, membership and delegations from access granted
 /// solely by public visibility; hidden repositories are revealed only to
@@ -252,6 +314,9 @@ pub async fn resolve_namespace_access(
         return Ok(AccessResolution::explicit(access));
     }
     if let Some(access) = service_namespace_grant(state, namespace.id, actor).await? {
+        return Ok(AccessResolution::explicit(access));
+    }
+    if let Some(access) = oidc_namespace_grant(state, &namespace.name, actor).await? {
         return Ok(AccessResolution::explicit(access));
     }
     if namespace.is_public {
@@ -309,11 +374,18 @@ pub async fn resolve_repository_access(
         }
     }
 
+    if let Some(access) = oidc_repository_grant(state, repo_name, actor).await? {
+        return Ok(AccessResolution::explicit(access));
+    }
+
     if let Some(namespace) = &namespace {
         if let Some(access) = user_namespace_grant(state, namespace.id, actor).await? {
             return Ok(AccessResolution::explicit(access));
         }
         if let Some(access) = service_namespace_grant(state, namespace.id, actor).await? {
+            return Ok(AccessResolution::explicit(access));
+        }
+        if let Some(access) = oidc_namespace_grant(state, &namespace.name, actor).await? {
             return Ok(AccessResolution::explicit(access));
         }
     }
@@ -651,5 +723,124 @@ mod tests {
             .expect_err("denied");
         assert_eq!(forbidden.code, ErrorCode::Denied);
         assert!(!is_unauthenticated(&forbidden));
+    }
+
+    async fn insert_oidc_grant(
+        state: &AppState,
+        user_id: i64,
+        namespace: Option<&str>,
+        repository: Option<&str>,
+        access: &str,
+    ) {
+        sqlx::query(
+            "INSERT INTO oidc_grants \
+             (user_id, provider, group_name, namespace_name, repository_name, access, created_at) \
+             VALUES (?, 'test', 'group', ?, ?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(namespace)
+        .bind(repository)
+        .bind(access)
+        .bind(chrono::Utc::now())
+        .execute(&state.db)
+        .await
+        .expect("oidc grant");
+    }
+
+    #[tokio::test]
+    async fn oidc_grants_resolve_highest_level_and_namespace_repositories() {
+        let (_dir, state) = test_state().await;
+        let alice = create_user(&state, "alice").await;
+        let bob = create_user(&state, "bob").await;
+        let namespace_id = create_namespace(&state, "team", None, false).await;
+        create_repository(&state, namespace_id, "team/app", false, Some(alice.id)).await;
+        create_repository(&state, namespace_id, "team/api", false, Some(alice.id)).await;
+
+        // Namespace pull, one repository pushed.
+        insert_oidc_grant(&state, bob.id, Some("team"), None, "pull").await;
+        insert_oidc_grant(&state, bob.id, None, Some("team/app"), "push").await;
+
+        let bob_actor = actor(&bob);
+        assert_eq!(
+            repository_access(&state, &bob_actor, "team/app")
+                .await
+                .expect("access"),
+            Access::full(),
+            "the repository grant wins over the namespace grant"
+        );
+        assert_eq!(
+            repository_access(&state, &bob_actor, "team/api")
+                .await
+                .expect("access"),
+            Access::pull_only(),
+            "the namespace grant covers every other repository"
+        );
+        assert_eq!(
+            namespace_access(&state, &bob_actor, "team")
+                .await
+                .expect("access"),
+            Access::pull_only()
+        );
+
+        // A repository that does not exist yet is covered by the namespace grant.
+        assert_eq!(
+            repository_access(&state, &bob_actor, "team/future")
+                .await
+                .expect("access"),
+            Access::pull_only()
+        );
+
+        // Pending repository grants authorize a push before the repository exists.
+        insert_oidc_grant(&state, bob.id, None, Some("team/future"), "push").await;
+        assert_eq!(
+            repository_access(&state, &bob_actor, "team/future")
+                .await
+                .expect("access"),
+            Access::full()
+        );
+
+        // Unrelated namespaces stay private.
+        assert_eq!(
+            repository_access(&state, &bob_actor, "elsewhere/app")
+                .await
+                .expect("access"),
+            Access::default()
+        );
+    }
+
+    #[tokio::test]
+    async fn oidc_manage_grants_namespace_administration() {
+        let (_dir, state) = test_state().await;
+        let alice = create_user(&state, "alice").await;
+        let bob = create_user(&state, "bob").await;
+        let namespace_id = create_namespace(&state, "team", Some(alice.id), false).await;
+        let namespace = crate::models::Namespace {
+            id: namespace_id,
+            name: "team".to_string(),
+            kind: "workspace".to_string(),
+            owner_user_id: Some(alice.id),
+            description: None,
+            is_public: false,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        assert!(
+            !crate::api::is_namespace_admin(&state, &actor(&bob), &namespace)
+                .await
+                .expect("admin")
+        );
+        insert_oidc_grant(&state, bob.id, Some("team"), None, "manage").await;
+        assert!(
+            crate::api::is_namespace_admin(&state, &actor(&bob), &namespace)
+                .await
+                .expect("admin")
+        );
+        assert_eq!(
+            repository_access(&state, &actor(&bob), "team/app")
+                .await
+                .expect("access"),
+            Access::full()
+        );
     }
 }

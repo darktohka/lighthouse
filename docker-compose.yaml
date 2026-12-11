@@ -25,6 +25,12 @@ services:
     restart: unless-stopped
     ports:
       - "${LIGHTHOUSE_PORT:-8080}:${LIGHTHOUSE_PORT:-8080}"
+    # Also load every variable from .env, so OpenID Connect providers with
+    # arbitrary ids (OIDC_<ID>_ISSUER, OIDC_<ID>_CLIENT_ID, ...) do not have to
+    # be listed one by one. Explicit `environment` entries below win.
+    env_file:
+      - path: .env
+        required: false
     environment:
       # --- bind address & public identity -----------------------------------
       LIGHTHOUSE_HOST: ${LIGHTHOUSE_HOST:-0.0.0.0}

@@ -592,3 +592,23 @@ A request carrying Basic credentials that do not authenticate is also answered
 `401` with a `WWW-Authenticate: Basic realm="Lighthouse Registry"` header, but
 with the control-plane envelope
 `{"error":{"code":"unauthorized","message":"authentication required"}}`.
+
+---
+
+## 13. OpenID Connect
+
+Provider sign-in uses the authorization-code flow; the browser is redirected,
+so these endpoints are normally reached by navigation rather than `fetch`.
+Full behaviour is in [`OIDC.md`](OIDC.md).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/auth/config` | none | `{local_login_enabled, registration_enabled, providers:[{id, display_name, login_url}]}` (also `/auth/oidc/providers`) |
+| GET | `/auth/oidc/{provider}/login?return_to=/path` | none | `303` to the provider's authorization endpoint |
+| GET | `/auth/oidc/{provider}/callback` | none | code exchange + ID-token verification; `303` to `/oidc/callback?ticket=…` (or `/login?oidc_error=…`) and sets the access cookie |
+| POST | `/auth/oidc/complete` | none | `{ticket}` → `{user, refresh_token}`, mirroring `/auth/login` |
+| GET | `/auth/oidc/identities` | required | `{identities:[{provider, email, last_login_at}]}` |
+
+`registration_enabled` is false whenever `LOCAL_LOGIN_ENABLED=false`;
+`POST /auth/login`, `/auth/login/2fa` and `/auth/register` then answer `403`
+with `local_login_disabled` / `registration_disabled`.

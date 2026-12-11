@@ -8,11 +8,14 @@ import { Button } from '../components/primitives/Button'
 import { Flash } from '../components/primitives/Flash'
 import { TextInput } from '../components/primitives/TextInput'
 import { useAuth } from '../lib/auth-context'
+import { useAuthConfig } from '../lib/auth-config'
 import { authErrorMessage } from '../lib/auth-errors'
 import { validateForm, type FieldErrors } from '../lib/forms'
 
 export function RegisterPage() {
   const { register } = useAuth()
+  const config = useAuthConfig()
+  const registrationEnabled = config?.registration_enabled ?? true
 
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
@@ -79,6 +82,29 @@ export function RegisterPage() {
         setCaptchaToken(null)
         setSubmitting(false)
       },
+    )
+  }
+
+  if (!registrationEnabled) {
+    return (
+      <AuthLayout
+        title="Registration closed"
+        subtitle="This registry does not offer self-service sign-up."
+        footer={
+          <p>
+            <Link to="/login" className="text-accent hover:underline">
+              Back to sign in
+            </Link>
+          </p>
+        }
+      >
+        <Flash variant="warning" title="Sign-up disabled">
+          <p>
+            Accounts are created through your organisation&apos;s identity
+            provider. Sign in there instead.
+          </p>
+        </Flash>
+      </AuthLayout>
     )
   }
 

@@ -233,6 +233,21 @@ the new environment is applied: `docker compose up -d --force-recreate`.
 
 ---
 
+## Single sign-on
+
+`docker-compose.yaml` loads `.env` with `env_file`, so `OIDC_<ID>_*` variables
+for any number of providers need no change to the compose file. Set
+`BASE_URL` to the public origin first: the provider must have
+`<BASE_URL>/api/auth/oidc/<ID>/callback` registered as a redirect URI.
+
+To remove password sign-in entirely, set `LOCAL_LOGIN_ENABLED=false` and
+configure at least one provider — the application refuses to start otherwise.
+With a single provider the login page redirects straight to it. The full
+variable reference, group mappings and troubleshooting are in
+[`OIDC.md`](OIDC.md).
+
+---
+
 ## Backups
 
 State is entirely in `./database` and `./data`. Back up both together, and stop

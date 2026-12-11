@@ -66,6 +66,8 @@ pub struct AppState {
     pub storage: Arc<Storage>,
     pub registry: Arc<Registry>,
     pub limiters: Arc<Limiters>,
+    /// OpenID Connect providers and their discovery cache.
+    pub oidc: Arc<crate::auth::oidc::OidcManager>,
     pub layer_cache: Arc<LayerIndexCache>,
     /// Cumulative overlays keyed by `(manifest_digest, layer_position)`; see
     /// [`crate::layer_cache::ComposedLayerCache`].
@@ -85,6 +87,7 @@ impl AppState {
 
         let registry = Arc::new(Registry::new(db.clone(), Arc::clone(&storage)));
         let limiters = Arc::new(Limiters::new(&config));
+        let oidc = Arc::new(crate::auth::oidc::OidcManager::new(&config)?);
         let ttl = Duration::from_secs(config.layer_cache_ttl_secs);
         let layer_cache = Arc::new(LayerIndexCache::new(LayerCacheConfig {
             max_bytes: config.layer_cache_max_bytes,
@@ -118,6 +121,7 @@ impl AppState {
             storage,
             registry,
             limiters,
+            oidc,
             layer_cache,
             composed_cache,
             changes_cache,

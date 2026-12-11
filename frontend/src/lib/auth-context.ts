@@ -25,6 +25,8 @@ export type AuthContextValue = {
   namespaces: Namespace[]
   login: (body: LoginRequest) => Promise<LoginOutcome>
   verifyTwoFactor: (mfaToken: string, code: string) => Promise<void>
+  /** Finishes an OpenID Connect sign-in from the callback ticket. */
+  completeOidc: (ticket: string) => Promise<void>
   register: (body: RegisterRequest) => Promise<void>
   verifyEmail: (token: string) => Promise<void>
   resendVerification: (email: string) => Promise<void>

@@ -13,6 +13,7 @@ import {
   analyticsOverviewSchema,
   appPasswordCategorySchema,
   appPasswordSchema,
+  authConfigSchema,
   backupCodesResponseSchema,
   batchDeleteResultSchema,
   captchaChallengeSchema,
@@ -89,6 +90,22 @@ const permissionPageSchema = pageSchema(publicPermissionSchema)
 // ---------------------------------------------------------------------------
 
 export const auth = {
+  config(options?: RequestOptions) {
+    return api.get('/auth/config', authConfigSchema, {
+      ...options,
+      retry: false,
+    })
+  },
+
+  oidcComplete(ticket: string, options?: RequestOptions) {
+    return api.post(
+      '/auth/oidc/complete',
+      loginResponseSchema,
+      { ticket },
+      { ...options, retry: false },
+    )
+  },
+
   login(body: LoginRequest, options?: RequestOptions) {
     return api.post('/auth/login', loginResultSchema, body, {
       ...options,

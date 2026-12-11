@@ -38,8 +38,8 @@ repository row, then evaluates rules **first match wins**:
 | # | Rule | Result |
 |---|---|---|
 | 1 | `namespaces.owner_user_id == actor.user_id`, or a `namespace_members` row | **pull + push** |
-| 2 | `repository_permissions` grant for the actor on the repository (`subject_type='user'` + `subject_user_id`, or `subject_type='anonymous'` when anonymous), or a repository-scoped `service_account_grants` row | grant flags, with **push implying pull** |
-| 3 | `namespace_permissions` grant for the actor on the repository's namespace, or a namespace-scoped `service_account_grants` row | grant flags, with **push implying pull** |
+| 2 | `repository_permissions` grant for the actor on the repository (`subject_type='user'` + `subject_user_id`, or `subject_type='anonymous'` when anonymous), a repository-scoped `service_account_grants` row, or an `oidc_grants` row for the repository **or its namespace** | grant flags, with **push implying pull** |
+| 3 | `namespace_permissions` grant for the actor on the repository's namespace, a namespace-scoped `service_account_grants` row, or an `oidc_grants` row for the namespace | grant flags, with **push implying pull** |
 | 4 | `repositories.is_public = 1` **and** `namespaces.is_public = 1` | **pull only** |
 | 5 | otherwise | no access |
 
@@ -74,7 +74,28 @@ Notes:
 
 `namespace_access` follows the same order without the repository steps:
 ownership/membership, then `namespace_permissions`, then namespace-scoped
-`service_account_grants`, then `namespaces.is_public` (pull only).
+`service_account_grants`, then OIDC group grants for the namespace, then
+`namespaces.is_public` (pull only).
+
+### OIDC group grants
+
+`oidc_grants` rows are derived from the provider's group claim and the
+configured mappings (`docs/OIDC.md` §4), and are rewritten on every login:
+
+| `access` | pull | push | namespace administration |
+|---|---|---|---|
+| `pull` | ✓ | — | — |
+| `push` | ✓ | ✓ | — |
+| `manage` | ✓ | ✓ | ✓ |
+
+* A `namespace_name` grant applies to the namespace and every repository inside
+  it; a `repository_name` grant applies to that exact repository (which may not
+  exist yet).
+* When several grants match, the highest level wins.
+* `manage` additionally satisfies `is_namespace_admin`, so those users can manage
+  workspace members and delegated permissions.
+* OIDC grants sit after explicit ownership/membership and manual grants, so they
+  add access but never revoke it.
 
 ---
 

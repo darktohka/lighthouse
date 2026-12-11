@@ -613,6 +613,22 @@ export const loginResponseSchema = v.object({
 })
 export type LoginResponse = v.InferOutput<typeof loginResponseSchema>
 
+/** One configured OpenID Connect provider, as shown on the sign-in page. */
+export const authProviderSchema = v.object({
+  id: v.string(),
+  display_name: v.string(),
+  login_url: v.string(),
+})
+export type AuthProvider = v.InferOutput<typeof authProviderSchema>
+
+/** `GET /api/auth/config` — how the sign-in page should render itself. */
+export const authConfigSchema = v.object({
+  local_login_enabled: v.boolean(),
+  registration_enabled: v.boolean(),
+  providers: v.array(authProviderSchema),
+})
+export type AuthConfig = v.InferOutput<typeof authConfigSchema>
+
 export const registerResponseSchema = v.object({
   user: authUserSchema,
 })

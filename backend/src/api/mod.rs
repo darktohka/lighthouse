@@ -516,7 +516,19 @@ pub async fn is_namespace_admin(
     .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
-    Ok(role.as_deref() == Some("admin"))
+    if role.as_deref() == Some("admin") {
+        return Ok(true);
+    }
+    // An OIDC `manage` grant on the namespace carries administrative rights.
+    let managed: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM oidc_grants \
+         WHERE user_id = ? AND namespace_name = ? COLLATE NOCASE AND access = 'manage' LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(&namespace.name)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(managed.is_some())
 }
 
 /// Resolves + authorizes a repository for reading. Returns `404` when the

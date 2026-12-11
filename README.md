@@ -5,8 +5,9 @@ control plane for users, namespaces, permissions, analytics and image browsing.
 
 Lighthouse speaks the **OCI Distribution Specification** and the legacy **Docker
 Registry HTTP API V2**, and adds a full control plane on top: accounts, e-mail
-verification, workspaces, delegated access, service accounts, per-image pull
-statistics, storage analytics and an in-browser layer filesystem viewer.
+verification, workspaces, delegated access, service accounts, OpenID Connect
+single sign-on with group-based access, per-image pull statistics, storage
+analytics and an in-browser layer filesystem viewer.
 
 ## Hosted instance
 
@@ -46,6 +47,7 @@ Everything lives in [`docs/`](docs/):
 | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | module map, contracts, data flow, design decisions |
 | [`API.md`](docs/API.md) | control-plane REST API reference |
 | [`AUTH.md`](docs/AUTH.md) | identity model, sessions, cookies, auth endpoints |
+| [`OIDC.md`](docs/OIDC.md) | OpenID Connect providers, account provisioning, group mappings |
 | [`PERMISSIONS.md`](docs/PERMISSIONS.md) | namespace/repository authorization algorithm |
 | [`OCI-COMPLIANCE.md`](docs/OCI-COMPLIANCE.md) | protocol surface and verified Docker-client behaviour |
 | [`STORAGE.md`](docs/STORAGE.md) | on-disk layout, reference graph, garbage collection |
@@ -106,7 +108,7 @@ cd frontend && bun install && bun run dev
 ```
 
 Open <http://localhost:5173>. Tests: `cargo test --manifest-path backend/Cargo.toml`
-(220 tests) and `bun run build` in `frontend/`.
+(354 tests) and `bun run build` in `frontend/`.
 
 ## License
 

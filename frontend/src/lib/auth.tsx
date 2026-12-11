@@ -118,6 +118,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await auth.register(body)
   }, [])
 
+  const completeOidc = useCallback(
+    async (ticket: string) => {
+      const response = await auth.oidcComplete(ticket)
+      await finishLogin(response)
+    },
+    [finishLogin],
+  )
+
   const verifyEmail = useCallback(async (token: string) => {
     await auth.verifyEmail(token)
   }, [])
@@ -154,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       namespaces,
       login,
       verifyTwoFactor,
+      completeOidc,
       register,
       verifyEmail,
       resendVerification,
@@ -168,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       namespaces,
       login,
       verifyTwoFactor,
+      completeOidc,
       register,
       verifyEmail,
       resendVerification,

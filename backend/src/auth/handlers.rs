@@ -108,7 +108,7 @@ struct PageQuery {
 }
 
 #[derive(Debug, Serialize)]
-struct UserView {
+pub(crate) struct UserView {
     id: i64,
     username: String,
     email: String,
@@ -227,7 +227,7 @@ async fn register(
     client_ip: logging::ClientIp,
     Json(request): Json<RegisterRequest>,
 ) -> ApiResult<Response> {
-    if !state.config.registration_enabled {
+    if !state.config.registration_enabled || !state.config.local_login_enabled {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "registration_disabled",
@@ -345,6 +345,13 @@ async fn login(
     Json(request): Json<LoginRequest>,
 ) -> ApiResult<Response> {
     let identifier = request.identifier.trim().to_string();
+    if !state.config.local_login_enabled {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "local_login_disabled",
+            "password sign-in is disabled; use an OpenID Connect provider",
+        ));
+    }
     captcha::verify(
         &state,
         request.captcha.as_deref().unwrap_or_default(),
@@ -456,6 +463,24 @@ async fn complete_login(
     ip: Option<&str>,
     kind: &str,
 ) -> ApiResult<Response> {
+    let (cookie, refresh_token) = establish_session(state, headers, user, ip, kind).await?;
+    Ok(json_with_cookie(
+        StatusCode::OK,
+        json!({ "user": UserView::from(user), "refresh_token": refresh_token }),
+        cookie,
+    ))
+}
+
+/// Creates a web session for `user`, sets the access-token cookie and records
+/// the login event. Returns the rendered `Set-Cookie` value and the plaintext
+/// refresh token. Shared by password, two-factor and OpenID Connect sign-in.
+pub(crate) async fn establish_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    user: &User,
+    ip: Option<&str>,
+    kind: &str,
+) -> ApiResult<(HeaderValue, String)> {
     let user_agent = header_user_agent(headers);
     let (session, refresh_token) = sessions::create(
         state,
@@ -484,11 +509,7 @@ async fn complete_login(
     )
     .await;
 
-    Ok(json_with_cookie(
-        StatusCode::OK,
-        json!({ "user": UserView::from(user), "refresh_token": refresh_token }),
-        cookie,
-    ))
+    Ok((cookie, refresh_token))
 }
 
 async fn login_two_factor(
@@ -497,6 +518,13 @@ async fn login_two_factor(
     client_ip: logging::ClientIp,
     Json(request): Json<TwoFactorLoginRequest>,
 ) -> ApiResult<Response> {
+    if !state.config.local_login_enabled {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "local_login_disabled",
+            "password sign-in is disabled; use an OpenID Connect provider",
+        ));
+    }
     let claims = tokens::verify_mfa_token(&state.config, &request.mfa_token)
         .map_err(|_| ApiError::unauthorized("two-factor challenge is invalid or expired"))?;
     let user = load_user(&state.db, claims.sub).await?;
@@ -681,8 +709,18 @@ async fn me(
         "SELECT * FROM namespaces \
          WHERE owner_user_id = ? \
             OR id IN (SELECT namespace_id FROM namespace_members WHERE user_id = ?) \
+            OR name IN ( \
+                 SELECT namespace_name FROM oidc_grants \
+                  WHERE user_id = ? AND namespace_name IS NOT NULL \
+                 UNION \
+                 SELECT substr(repository_name, 1, instr(repository_name, '/') - 1) \
+                   FROM oidc_grants \
+                  WHERE user_id = ? AND repository_name IS NOT NULL \
+            ) \
          ORDER BY name COLLATE NOCASE",
     )
+    .bind(user_id)
+    .bind(user_id)
     .bind(user_id)
     .bind(user_id)
     .fetch_all(&state.db)
