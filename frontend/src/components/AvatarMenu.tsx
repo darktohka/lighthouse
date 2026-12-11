@@ -43,9 +43,12 @@ export function AvatarMenu() {
 
   const handleLogout = () => {
     setOpen(false);
-    // Land on the public explore page: with a single OIDC provider `/login`
-    // redirects straight back into the identity provider.
-    void logout().then(() => navigate("/"));
+    // Navigate first: clearing the session while a protected route is mounted
+    // makes RequireAuth redirect to `/login`, and with a single OIDC provider
+    // that page bounces straight back into the identity provider. Landing on
+    // the public page first keeps the sign-out final.
+    navigate("/");
+    void logout();
   };
 
   return (

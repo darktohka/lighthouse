@@ -115,6 +115,7 @@ pub(crate) struct UserView {
     first_name: Option<String>,
     last_name: Option<String>,
     email_verified: bool,
+    has_password: bool,
     is_admin: bool,
     avatar_url: Option<String>,
     avatar_hash: String,
@@ -131,6 +132,7 @@ impl From<&User> for UserView {
             first_name: user.first_name.clone(),
             last_name: user.last_name.clone(),
             email_verified: user.email_verified,
+            has_password: crate::auth::password::has_password(&user.password_hash),
             is_admin: user.is_admin,
             avatar_url: user.avatar_url.clone(),
             avatar_hash: crate::api::avatar_hash(&user.email),
@@ -428,7 +430,7 @@ async fn login(
         .fetch_one(&state.db)
         .await?;
 
-    if !totp_enabled {
+    if !state.config.two_factor_enabled || !totp_enabled {
         return complete_login(&state, &headers, &user, ip.as_deref(), "password").await;
     }
 
@@ -525,6 +527,7 @@ async fn login_two_factor(
             "password sign-in is disabled; use an OpenID Connect provider",
         ));
     }
+    ensure_two_factor_enabled(&state)?;
     let claims = tokens::verify_mfa_token(&state.config, &request.mfa_token)
         .map_err(|_| ApiError::unauthorized("two-factor challenge is invalid or expired"))?;
     let user = load_user(&state.db, claims.sub).await?;
@@ -568,6 +571,7 @@ async fn two_factor_status(
     State(state): State<AppState>,
     Authenticated(ctx): Authenticated,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -579,6 +583,7 @@ async fn two_factor_setup(
     State(state): State<AppState>,
     Authenticated(ctx): Authenticated,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -592,6 +597,7 @@ async fn two_factor_verify(
     Authenticated(ctx): Authenticated,
     Json(request): Json<TwoFactorCodeRequest>,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -603,6 +609,7 @@ async fn two_factor_enable(
     State(state): State<AppState>,
     Authenticated(ctx): Authenticated,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -615,6 +622,7 @@ async fn two_factor_disable(
     Authenticated(ctx): Authenticated,
     Json(request): Json<TwoFactorDisableRequest>,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -636,6 +644,7 @@ async fn two_factor_backup_codes(
     Authenticated(ctx): Authenticated,
     Json(request): Json<TwoFactorCodeRequest>,
 ) -> ApiResult<Response> {
+    ensure_two_factor_enabled(&state)?;
     let user_id = ctx
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
@@ -880,14 +889,20 @@ async fn forgot_password(
 
     let email = request.email.trim();
     if let Some(user) = find_user_by_email(&state.db, email).await? {
-        let token = issue_email_token(
-            &state.db,
-            user.id,
-            tokens::EMAIL_KIND_RESET,
-            state.config.password_reset_ttl_secs,
-        )
-        .await?;
-        email::send_password_reset_email(&state.config, &user.email, &user.username, &token).await;
+        // Accounts provisioned through OpenID Connect have no password, so a
+        // reset link would only let someone add one. Stay silent to keep the
+        // response indistinguishable from an unknown address.
+        if crate::auth::password::has_password(&user.password_hash) {
+            let token = issue_email_token(
+                &state.db,
+                user.id,
+                tokens::EMAIL_KIND_RESET,
+                state.config.password_reset_ttl_secs,
+            )
+            .await?;
+            email::send_password_reset_email(&state.config, &user.email, &user.username, &token)
+                .await;
+        }
     }
     Ok(accepted())
 }
@@ -898,6 +913,10 @@ async fn reset_password(
 ) -> ApiResult<Response> {
     validate_password(&request.password)?;
     let user_id = consume_email_token(&state.db, &request.token, tokens::EMAIL_KIND_RESET).await?;
+    let user = load_user(&state.db, user_id).await?;
+    if !crate::auth::password::has_password(&user.password_hash) {
+        return Err(passwordless_account());
+    }
     let hash = crate::auth::password::hash_password(&request.password)?;
     sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
         .bind(&hash)
@@ -919,6 +938,9 @@ async fn change_password(
         .user_id
         .ok_or_else(|| ApiError::unauthorized("user session required"))?;
     let user = load_user(&state.db, user_id).await?;
+    if !crate::auth::password::has_password(&user.password_hash) {
+        return Err(passwordless_account());
+    }
     if !crate::auth::password::verify_password(&user.password_hash, &request.current_password) {
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
@@ -1089,6 +1111,29 @@ fn validate_password(password: &str) -> ApiResult<()> {
         ));
     }
     Ok(())
+}
+
+/// Rejection for accounts provisioned through OpenID Connect: they never had a
+/// password, so password management endpoints must refuse to create one.
+fn passwordless_account() -> ApiError {
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "password_not_set",
+        "this account signs in with OpenID Connect and has no password",
+    )
+}
+
+/// Rejection for every two-factor endpoint when `TWO_FACTOR_ENABLED=false`.
+fn ensure_two_factor_enabled(state: &AppState) -> ApiResult<()> {
+    if state.config.two_factor_enabled {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "two_factor_disabled",
+            "two-factor authentication is disabled on this deployment",
+        ))
+    }
 }
 
 async fn username_taken(db: &Db, username: &str) -> ApiResult<bool> {
@@ -1464,6 +1509,7 @@ mod tests {
             login["user"]["avatar_hash"],
             "497f085b5955fac70a3418401432cdf4223dc77b41067d1c09eddc3eee6bf6da"
         );
+        assert_eq!(login["user"]["has_password"], true);
 
         let response = send(&app, "GET", "/api/auth/me", None, Some(&cookie)).await;
         assert_eq!(response.status(), StatusCode::OK);
@@ -1654,6 +1700,127 @@ mod tests {
             .await;
             assert_eq!(response.status(), StatusCode::ACCEPTED);
         }
+    }
+
+    #[tokio::test]
+    async fn passwordless_accounts_refuse_every_password_endpoint() {
+        let (_dir, state) = test_state().await;
+        let alice = create_user(&state, "alice").await;
+        sqlx::query("UPDATE users SET password_hash = '!oidc-abc123' WHERE id = ?")
+            .bind(alice.id)
+            .execute(&state.db)
+            .await
+            .expect("mark passwordless");
+
+        let user = load_user(&state.db, alice.id).await.expect("user");
+        let (cookie, _) = establish_session(&state, &HeaderMap::new(), &user, None, "oidc")
+            .await
+            .expect("session");
+        let cookie = cookie
+            .to_str()
+            .expect("cookie")
+            .split(';')
+            .next()
+            .expect("pair")
+            .to_string();
+        let app = http_app(&state);
+
+        let response = send(&app, "GET", "/api/auth/me", None, Some(&cookie)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await["user"]["has_password"], false);
+
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/change-password",
+            Some(json!({
+                "current_password": "correct-horse-battery",
+                "new_password": "another-password",
+            })),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body_json(response).await["error"]["code"],
+            "password_not_set"
+        );
+
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/forgot-password",
+            Some(json!({ "email": "alice@test.local" })),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        let issued: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM email_tokens WHERE user_id = ? AND kind = ?",
+        )
+        .bind(alice.id)
+        .bind(tokens::EMAIL_KIND_RESET)
+        .fetch_one(&state.db)
+        .await
+        .expect("token count");
+        assert_eq!(issued, 0, "no reset token may be issued without a password");
+
+        let token = issue_email_token(
+            &state.db,
+            alice.id,
+            tokens::EMAIL_KIND_RESET,
+            state.config.password_reset_ttl_secs,
+        )
+        .await
+        .expect("reset token");
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/reset-password",
+            Some(json!({ "token": token, "password": "another-password" })),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body_json(response).await["error"]["code"],
+            "password_not_set"
+        );
+
+        let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+            .bind(alice.id)
+            .fetch_one(&state.db)
+            .await
+            .expect("hash");
+        assert_eq!(hash, "!oidc-abc123", "the sentinel must stay untouched");
+    }
+
+    #[tokio::test]
+    async fn passwordless_accounts_cannot_sign_in_with_a_password() {
+        let (_dir, state) = test_state().await;
+        let alice = create_user(&state, "alice").await;
+        sqlx::query("UPDATE users SET password_hash = '!oidc-abc123' WHERE id = ?")
+            .bind(alice.id)
+            .execute(&state.db)
+            .await
+            .expect("mark passwordless");
+        let app = http_app(&state);
+
+        // Even the password the account was created with no longer matches the
+        // sentinel, so the login endpoint rejects it like any wrong password.
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/login",
+            Some(json!({ "identifier": "alice", "password": "correct-horse-battery" })),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            body_json(response).await["error"]["code"],
+            "invalid_credentials"
+        );
     }
 
     #[tokio::test]
@@ -1875,6 +2042,73 @@ mod tests {
         let body = body_json(response).await;
         assert_eq!(body["user"]["username"], "alice");
         assert!(body["refresh_token"].as_str().is_some());
+    }
+
+    #[tokio::test]
+    async fn two_factor_can_be_disabled_by_configuration() {
+        let (_dir, state) = test_state_with(|config| config.two_factor_enabled = false).await;
+        let alice = create_user(&state, "alice").await;
+        sqlx::query("UPDATE users SET totp_enabled = 1 WHERE id = ?")
+            .bind(alice.id)
+            .execute(&state.db)
+            .await
+            .expect("enable totp");
+        let app = http_app(&state);
+
+        // The stored enrolment is ignored: the password login completes.
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/login",
+            Some(json!({ "identifier": "alice", "password": "correct-horse-battery" })),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookie = cookie_pair(&response, "lighthouse_token").expect("cookie");
+        let body = body_json(response).await;
+        assert!(body["two_factor_required"].is_null());
+        assert!(body["refresh_token"].as_str().is_some());
+
+        let response = send(
+            &app,
+            "POST",
+            "/api/auth/login/2fa",
+            Some(json!({ "mfa_token": "irrelevant", "code": "000000" })),
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            body_json(response).await["error"]["code"],
+            "two_factor_disabled"
+        );
+
+        for (method, uri) in [
+            ("GET", "/api/auth/2fa"),
+            ("POST", "/api/auth/2fa/setup"),
+            ("POST", "/api/auth/2fa/verify"),
+            ("POST", "/api/auth/2fa/enable"),
+            ("POST", "/api/auth/2fa/disable"),
+            ("POST", "/api/auth/2fa/backup-codes"),
+        ] {
+            let body = if uri.ends_with("disable") {
+                json!({ "password": "irrelevant", "code": "000000" })
+            } else {
+                json!({ "code": "000000" })
+            };
+            let response = send(&app, method, uri, Some(body), Some(&cookie)).await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+            assert_eq!(
+                body_json(response).await["error"]["code"],
+                "two_factor_disabled",
+                "{uri}"
+            );
+        }
+
+        let response = send(&app, "GET", "/api/auth/config", None, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await["two_factor_enabled"], false);
     }
 
     #[tokio::test]

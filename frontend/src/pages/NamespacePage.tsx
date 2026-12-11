@@ -215,6 +215,9 @@ export function NamespacePage() {
           ) : null}
           <Label variant="muted">{detail.kind}</Label>
           <span>{detail.repository_count} repositories</span>
+          <span title={formatDateTime(detail.updated_at)}>
+            updated {formatRelativeTime(detail.updated_at)}
+          </span>
         </div>
       ) : null}
 

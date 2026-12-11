@@ -56,6 +56,10 @@ pub struct Config {
     /// When false, password login and self-service registration are rejected.
     /// Sign-in then happens exclusively through the configured OIDC providers.
     pub local_login_enabled: bool,
+    /// When false, TOTP is never enforced at login, every `/api/auth/2fa*`
+    /// endpoint is rejected and the web UI hides the security settings. Stored
+    /// enrolments are left untouched so re-enabling restores them.
+    pub two_factor_enabled: bool,
     /// OpenID Connect providers, in configuration order. Empty disables OIDC.
     pub oidc_providers: Vec<OidcProviderConfig>,
 
@@ -499,6 +503,7 @@ impl Config {
                 .map_err(|err| anyhow::anyhow!("invalid TRUSTED_PROXY_CIDRS: {err}"))?,
             registration_enabled: env_parse("REGISTRATION_ENABLED", true)?,
             local_login_enabled: env_parse("LOCAL_LOGIN_ENABLED", true)?,
+            two_factor_enabled: env_parse("TWO_FACTOR_ENABLED", true)?,
             oidc_providers: parse_oidc_providers(env::vars())?,
 
             email_enabled: env_parse("EMAIL_ENABLED", false)?,

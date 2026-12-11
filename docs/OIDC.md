@@ -104,9 +104,13 @@ OIDC_AUTHENTIK_CLIENT_SECRET=...
 
 1. The browser opens `/login`. `GET /api/auth/config` reports
    `local_login_enabled`, `registration_enabled` and the provider list.
-2. With exactly one provider and `LOCAL_LOGIN_ENABLED=false`, the page redirects
-   to `GET /api/auth/oidc/<id>/login` immediately. With several providers each
-   gets a button; with local login enabled the password form is shown as well.
+2. With exactly one provider and `LOCAL_LOGIN_ENABLED=false`, `GET /login`
+   answers `303` straight to `GET /api/auth/oidc/<id>/login` (the backend
+   intercepts the route before serving the SPA; when the frontend is served
+   separately it performs the same redirect itself). With several providers
+   each gets a button; with local login enabled the password form is shown as
+   well. `/login?oidc_error=…` is never redirected so the failure message can
+   be displayed.
 3. The login endpoint discovers the provider, stores `state`, `nonce` and the
    PKCE verifier in `oidc_login_states` (10 minutes) and redirects to the
    provider's `authorization_endpoint`.
@@ -142,6 +146,31 @@ OIDC_KEYCLOAK_CLIENT_SECRET=...
 then answer `403` (`local_login_disabled` / `registration_disabled`), the login
 page shows only the provider buttons, and the header, sign-in page and
 registration page hide every sign-up control.
+
+### Disabling two-factor authentication
+
+An OIDC account can already carry a TOTP enrolment (for example when the
+identity was linked to a local account, or when the database was migrated from a
+deployment that required 2FA). OIDC sign-in never asks for a code, but the
+stored `totp_enabled` flag still gates password and Basic-auth logins and keeps
+the security settings visible. Disable the feature deployment-wide with:
+
+```dotenv
+TWO_FACTOR_ENABLED=false
+```
+
+While it is false:
+
+* TOTP is not checked during login: password and Basic-auth logins complete
+  even when the account has `totp_enabled=1` (the stored enrolment is ignored,
+  not deleted).
+* Every `/api/auth/2fa*` endpoint, including `/api/auth/login/2fa`, answers
+  `403 two_factor_disabled`.
+* `GET /api/auth/config` reports `two_factor_enabled: false` and the web UI
+  hides the Security tab.
+
+Set it back to `true` (the default) to restore the previous behaviour; existing
+enrolments and backup codes are still in the database.
 
 ---
 

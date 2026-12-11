@@ -105,12 +105,33 @@ pub(crate) async fn namespace_view(
     .bind(namespace.id)
     .fetch_all(&state.db)
     .await?;
-    let mut repository_count = 0i64;
+    let mut visible_repositories = Vec::new();
     for repository in &repositories {
         if permissions::repository_visible(state, actor, repository).await? {
-            repository_count += 1;
+            visible_repositories.push(repository);
         }
     }
+    let repository_count = visible_repositories.len() as i64;
+
+    // A namespace's recency is that of its most recently updated repository
+    // (itself the newest tag); the namespace row only covers metadata edits and
+    // the empty-namespace case.
+    let repository_ids: Vec<i64> = visible_repositories
+        .iter()
+        .map(|repository| repository.id)
+        .collect();
+    let repository_updated =
+        super::repositories::repository_updated_ats(state, &repository_ids).await?;
+    let updated_at = visible_repositories
+        .iter()
+        .map(|repository| {
+            repository_updated
+                .get(&repository.id)
+                .copied()
+                .unwrap_or(repository.updated_at)
+        })
+        .max()
+        .unwrap_or(namespace.updated_at);
 
     let owner = match namespace.owner_user_id {
         Some(owner_id) => user_summary(&state.db, owner_id).await?,
@@ -126,6 +147,7 @@ pub(crate) async fn namespace_view(
         is_public: namespace.is_public,
         repository_count,
         created_at: namespace.created_at,
+        updated_at,
     })
 }
 
@@ -149,6 +171,13 @@ async fn list(
         }
         views.push(namespace_view(&state, &actor, namespace).await?);
     }
+    // Same default as the repository listings: most recently updated first,
+    // ties broken by name so pagination stays stable.
+    views.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
     let total = views.len() as i64;
     let items = pagination.window(views);
     Ok(Json(pagination.envelope(items, total)).into_response())

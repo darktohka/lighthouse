@@ -17,6 +17,7 @@ import {
   LoadingState,
 } from '../components/primitives/StateViews'
 import { useAuth } from '../lib/auth-context'
+import { useAuthConfig } from '../lib/auth-config'
 import { useAsync } from '../lib/useAsync'
 
 type SettingsTab =
@@ -46,10 +47,22 @@ function isSettingsTab(value: string): value is SettingsTab {
 
 export function SettingsPage() {
   const { user } = useAuth()
+  const authConfig = useAuthConfig()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
+
+  // OpenID Connect accounts are provisioned without a password, so the
+  // password form (and its backend endpoints) cannot do anything useful.
+  // Two-factor settings disappear entirely when the deployment disables 2FA.
+  const tabs = TABS.filter(
+    (item) =>
+      (item.id !== 'password' || user?.has_password === true) &&
+      (item.id !== 'security' || authConfig?.two_factor_enabled !== false),
+  )
   const tab: SettingsTab =
-    requestedTab && isSettingsTab(requestedTab) ? requestedTab : 'profile'
+    requestedTab && tabs.some((item) => item.id === requestedTab)
+      ? (requestedTab as SettingsTab)
+      : 'profile'
 
   const selectTab = (next: SettingsTab) => {
     const params = new URLSearchParams(searchParams)
@@ -74,7 +87,7 @@ export function SettingsPage() {
 
       <TabNav
         label="Settings sections"
-        tabs={TABS.map((item) => ({ id: item.id, label: item.label }))}
+        tabs={tabs.map((item) => ({ id: item.id, label: item.label }))}
         active={tab}
         onChange={(id) => {
           if (isSettingsTab(id)) selectTab(id)

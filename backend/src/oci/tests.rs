@@ -1190,6 +1190,64 @@ mod auth_flow {
     }
 
     #[tokio::test]
+    async fn passwordless_accounts_need_an_app_password_for_basic_auth() {
+        let (_dir, state, app) = harness().await;
+        let alice: i64 =
+            sqlx::query_scalar("SELECT id FROM users WHERE username = ? COLLATE NOCASE")
+                .bind(USER)
+                .fetch_one(&state.db)
+                .await
+                .expect("user");
+        // OIDC-provisioned accounts store a non-PHC sentinel: no password.
+        sqlx::query("UPDATE users SET password_hash = '!oidc-abc123' WHERE id = ?")
+            .bind(alice)
+            .execute(&state.db)
+            .await
+            .expect("mark passwordless");
+
+        let rejected = send(&app, Method::GET, "/v2/", Some(USER), &[], &[]).await;
+        assert_eq!(
+            rejected.status(),
+            StatusCode::UNAUTHORIZED,
+            "an account without a password cannot use Basic auth with one"
+        );
+
+        let token = send(
+            &app,
+            Method::GET,
+            "/api/auth/token?service=registry.local&scope=repository:darktohka/site:pull",
+            Some(USER),
+            &[],
+            &[],
+        )
+        .await;
+        assert_eq!(
+            token.status(),
+            StatusCode::UNAUTHORIZED,
+            "the password grant must reject it too"
+        );
+
+        let (_, secret) = crate::auth::app_passwords::create(&state, alice, "ci")
+            .await
+            .expect("app password");
+        let credentials = basic_with(USER, &secret);
+        let accepted = send(
+            &app,
+            Method::GET,
+            "/v2/",
+            None,
+            &[("authorization", &credentials)],
+            &[],
+        )
+        .await;
+        assert_eq!(
+            accepted.status(),
+            StatusCode::OK,
+            "an app password is the supported docker login credential"
+        );
+    }
+
+    #[tokio::test]
     async fn app_password_is_not_a_control_plane_session() {
         let (_dir, state, app) = harness().await;
         let alice: i64 =

@@ -94,9 +94,15 @@ on the Saturday of `end`'s week; `end` defaults to today.
 
 ```
 Namespace       { id, name, kind: "user"|"workspace", owner: UserSummary|null,
-                  description, is_public, repository_count, created_at }
+                  description, is_public, repository_count, created_at,
+                  updated_at }
 NamespaceMember { user: UserSummary, role: "admin"|"member", created_at }
 ```
+
+`updated_at` is the recency of the namespace's contents: the `updated_at` of
+its most recently updated visible repository (itself the newest tag), falling
+back to the namespace row when it holds no repositories. `GET /namespaces`
+returns the most recently updated namespaces first, ties broken by name.
 
 Creating a workspace whose name collides with an existing username or workspace
 returns `409 conflict` (`namespace_taken`). Reserved first segments
@@ -161,6 +167,11 @@ TagSizeEntry{ repository, namespace, tag, total_size, unique_size, shared_size,
   browser, and a namespace whose visible repositories are all hidden is not
   enumerated. Anonymous OCI `docker pull` authorization is unaffected.
 - `size` is the sum of the compressed blob sizes referenced by the tag.
+- `updated_at` is content recency, not row metadata: a repository's is its most
+  recently updated tag (`tags.updated_at`, bumped by a push or retag), falling
+  back to the repository row when it has no tags; a namespace's is the maximum
+  over its visible repositories. A repository's own row timestamp (description,
+  visibility or hidden changes) does not override a newer tag.
 - A tag's top-level `manifest`, `config` and `layers` describe the *combined*
   view: `layers` is the union of every reachable child manifest's blobs,
   deduplicated by digest, and `config` is the first config blob found. For a
@@ -503,7 +514,8 @@ is in `docs/AUTH.md`.
 TwoFactorStatus { enabled, backup_codes_remaining }
 TwoFactorSetup  { secret, otpauth_uri, backup_codes: string[] }
 UserView        { id, username, email, first_name, last_name, email_verified,
-                  is_admin, avatar_url, avatar_hash, theme, created_at }
+                  has_password, is_admin, avatar_url, avatar_hash, theme,
+                  created_at }
 AuthResponse    { user: UserView, refresh_token }
 ```
 
@@ -512,7 +524,12 @@ AuthResponse    { user: UserView, refresh_token }
 lowercase hex SHA-256 of the trimmed, lowercased e-mail (the public Libravatar
 key), with the same semantics as `UserSummary`/`UserProfile` in §1: it lets the
 browser render the signed-in user's avatar without using the e-mail for that
-purpose. `email` is retained for account management.
+purpose. `email` is retained for account management. `has_password` is `false`
+for accounts provisioned through OpenID Connect (and for any account whose
+password hash is not a valid PHC string); the web UI hides the password tab for
+those accounts and `POST /auth/change-password` and `POST /auth/reset-password`
+answer `400 password_not_set`, while `POST /auth/forgot-password` stays `202`
+but sends nothing.
 
 When 2FA is enabled, `POST /api/auth/login` without a `code` returns
 `{ two_factor_required: true, mfa_token }` and no cookie; the client then calls

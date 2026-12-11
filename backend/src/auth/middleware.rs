@@ -270,7 +270,7 @@ pub async fn authenticate_basic(
                         .await
                         .unwrap_or(false);
 
-                if !totp_enabled {
+                if !state.config.two_factor_enabled || !totp_enabled {
                     if announce {
                         record_login_event(
                             &state.db,

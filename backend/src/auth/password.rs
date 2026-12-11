@@ -40,6 +40,14 @@ pub fn hash_password(password: &str) -> Result<String> {
     Ok(hash.to_string())
 }
 
+/// Returns `true` when `hash` holds a real password hash.
+///
+/// Accounts provisioned through OpenID Connect store a non-PHC sentinel
+/// (`!oidc-…`) in `users.password_hash` because they have no password at all.
+pub fn has_password(hash: &str) -> bool {
+    !hash.is_empty() && PasswordHash::new(hash).is_ok()
+}
+
 /// Verifies `password` against a stored PHC hash.
 ///
 /// Any malformed hash, unknown algorithm or mismatch yields `false`; the
@@ -87,6 +95,14 @@ mod tests {
         assert_ne!(first, second);
         assert!(verify_password(&first, "same password"));
         assert!(verify_password(&second, "same password"));
+    }
+
+    #[test]
+    fn distinguishes_real_hashes_from_passwordless_sentinels() {
+        let hash = hash_password("correct horse battery staple").expect("hash");
+        assert!(has_password(&hash));
+        assert!(!has_password(""));
+        assert!(!has_password("!oidc-0123456789abcdef"));
     }
 
     #[test]

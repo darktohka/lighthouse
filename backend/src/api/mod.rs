@@ -322,12 +322,16 @@ pub struct RepositorySummary {
 }
 
 impl RepositorySummary {
+    /// `updated_at` is the repository's content recency: the `updated_at` of
+    /// its most recently updated tag, falling back to the repository row when
+    /// it has no tags (see [`repositories::repository_updated_ats`]).
     pub fn new(
         repository: &Repository,
         namespace: String,
         tag_count: i64,
         size: i64,
         pull_count: i64,
+        updated_at: DateTime<Utc>,
     ) -> Self {
         Self {
             id: repository.id,
@@ -340,7 +344,7 @@ impl RepositorySummary {
             tag_count,
             size,
             pull_count,
-            updated_at: repository.updated_at,
+            updated_at,
         }
     }
 }
@@ -371,6 +375,10 @@ pub struct NamespaceView {
     pub is_public: bool,
     pub repository_count: i64,
     pub created_at: DateTime<Utc>,
+    /// Recency of the namespace's contents: the `updated_at` of its most
+    /// recently updated visible repository, falling back to the namespace row
+    /// when it holds none.
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize)]

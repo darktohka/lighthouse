@@ -161,9 +161,9 @@ All responses are JSON. Errors use the control-plane envelope
 | GET | `/captcha` | no | `200 {challenge,token,expires}` | `204` when `CAPTCHA_ENABLED=false` |
 | POST | `/verify-email` | no | `200 {verified:true}` | consumes the token, sets `email_verified=1`; **idempotent** — re-verifying an already-verified account returns `200`, a bogus/expired token returns `400` |
 | POST | `/resend-verification` | no | `202` | always accepted; never leaks account existence |
-| POST | `/forgot-password` | no | `202` | sends reset mail only when the account exists |
-| POST | `/reset-password` | no | `200 {reset:true}` | consumes token, rehashes, revokes all sessions |
-| POST | `/change-password` | required | `200 {changed:true}` | verifies the current password |
+| POST | `/forgot-password` | no | `202` | sends reset mail only when the account exists and has a password |
+| POST | `/reset-password` | no | `200 {reset:true}` | consumes token, rehashes, revokes all sessions; `400 password_not_set` for passwordless (OpenID Connect) accounts |
+| POST | `/change-password` | required | `200 {changed:true}` | verifies the current password; `400 password_not_set` for passwordless (OpenID Connect) accounts |
 | GET | `/sessions` | required | `200 {sessions:[…]}` | no token hashes are exposed |
 | DELETE | `/sessions/{id}` | required | `204` | only the caller's own sessions |
 | GET | `/login-history` | required | `200 {events,limit,offset}` | newest first; `?limit=` (≤200) `&offset=` |
@@ -201,6 +201,7 @@ under `/api/auth/captcha` (`POST /challenge`, `/redeem`, `/consume`). `GET
 | `email_not_verified` | 403 | login before e-mail verification |
 | `registration_disabled` | 403 | `REGISTRATION_ENABLED=false` or `LOCAL_LOGIN_ENABLED=false` |
 | `local_login_disabled` | 403 | password login attempted while `LOCAL_LOGIN_ENABLED=false` |
+| `two_factor_disabled` | 403 | a `/2fa` endpoint was called while `TWO_FACTOR_ENABLED=false` |
 | `forbidden` | 403 | admin required |
 | `username_taken` / `namespace_taken` / `email_taken` / `conflict` | 409 | duplicate identity |
 | `rate_limited` | 429 | login/register/forgot-password bucket exhausted |
@@ -306,6 +307,11 @@ Login is a two-step flow while the factor is enabled:
 `mfa_token` is a short-lived JWT (`kind:"mfa"`, TTL `MFA_TOKEN_TTL_SECS`,
 default 300) and is never an identity on its own. `/api/auth/login/2fa` uses the
 `login` rate-limit bucket.
+
+With `TWO_FACTOR_ENABLED=false` the stored factor is ignored: `POST
+/api/auth/login` completes in one step, and every `/api/auth/2fa*` endpoint
+(including `/api/auth/login/2fa`) answers `403 two_factor_disabled`. See
+[`OIDC.md`](OIDC.md) for when that is useful with OIDC accounts.
 
 A correct account password alone cannot satisfy a TOTP-enabled account, so
 `docker login` requires an app password (see §8).

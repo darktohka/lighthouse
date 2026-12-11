@@ -873,6 +873,125 @@ async fn create_tagless_repository_endpoint() {
     assert_eq!(denied.status(), StatusCode::NOT_FOUND);
 }
 
+fn utc(text: &str) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::parse_from_rfc3339(text)
+        .expect("timestamp")
+        .with_timezone(&chrono::Utc)
+}
+
+async fn set_tag_updated_at(
+    state: &AppState,
+    repo_name: &str,
+    tag: &str,
+    at: chrono::DateTime<chrono::Utc>,
+) {
+    sqlx::query(
+        "UPDATE tags SET updated_at = ? \
+         WHERE name = ? AND repository_id = \
+             (SELECT id FROM repositories WHERE name = ? COLLATE NOCASE)",
+    )
+    .bind(at)
+    .bind(tag)
+    .bind(repo_name)
+    .execute(&state.db)
+    .await
+    .expect("set tag updated_at");
+}
+
+#[tokio::test]
+async fn namespace_and_repository_recency_follow_latest_tag() {
+    let (_dir, state, app) = harness().await;
+    create_user(&state, "alice").await;
+    create_user(&state, "bob").await;
+
+    seed_image(&state, "alice/app", "v1", b"{\"v\":1}", b"layer-v1").await;
+    seed_image(&state, "alice/app", "v2", b"{\"v\":2}", b"layer-v2").await;
+    seed_image(&state, "alice/older", "v1", b"{\"o\":1}", b"layer-o").await;
+    seed_image(&state, "bob/app", "v1", b"{\"b\":1}", b"layer-b").await;
+
+    set_tag_updated_at(&state, "alice/app", "v1", utc("2026-01-01T00:00:00Z")).await;
+    set_tag_updated_at(&state, "alice/older", "v1", utc("2026-01-02T00:00:00Z")).await;
+    set_tag_updated_at(&state, "alice/app", "v2", utc("2026-01-03T00:00:00Z")).await;
+    set_tag_updated_at(&state, "bob/app", "v1", utc("2026-01-04T00:00:00Z")).await;
+
+    // Repository listing: the newest tag wins and drives the default sort.
+    let repos = body_json(
+        call(
+            &app,
+            Method::GET,
+            "/api/namespaces/alice/repositories",
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(repos["items"][0]["name"], "alice/app");
+    assert_eq!(repos["items"][0]["updated_at"], json!("2026-01-03T00:00:00Z"));
+    assert_eq!(repos["items"][1]["name"], "alice/older");
+    assert_eq!(repos["items"][1]["updated_at"], json!("2026-01-02T00:00:00Z"));
+
+    let detail = body_json(
+        call(&app, Method::GET, "/api/repositories/alice/app", None, None).await,
+    )
+    .await;
+    assert_eq!(detail["updated_at"], json!("2026-01-03T00:00:00Z"));
+
+    // A namespace takes the newest of its repositories, not the older one.
+    let namespace =
+        body_json(call(&app, Method::GET, "/api/namespaces/alice", None, None).await).await;
+    assert_eq!(namespace["updated_at"], json!("2026-01-03T00:00:00Z"));
+
+    // ... and the namespace list is ordered by that recency.
+    let listing = body_json(call(&app, Method::GET, "/api/namespaces", None, None).await).await;
+    let names: Vec<&str> = listing["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["name"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(names, vec!["bob", "alice"]);
+}
+
+#[tokio::test]
+async fn tagless_repository_recency_falls_back_to_the_row() {
+    let (_dir, state, app) = harness().await;
+    let alice = create_user(&state, "alice").await;
+
+    let created = body_json(
+        call(
+            &app,
+            Method::POST,
+            "/api/namespaces/alice/repositories",
+            Some(actor(&alice)),
+            Some(json!({ "name": "empty" })),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(created["tag_count"], 0);
+
+    sqlx::query("UPDATE repositories SET updated_at = ? WHERE name = 'alice/empty' COLLATE NOCASE")
+        .bind(utc("2026-01-05T00:00:00Z"))
+        .execute(&state.db)
+        .await
+        .expect("stamp repository");
+
+    let repos = body_json(
+        call(
+            &app,
+            Method::GET,
+            "/api/namespaces/alice/repositories",
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(repos["items"][0]["name"], "alice/empty");
+    assert_eq!(repos["items"][0]["updated_at"], json!("2026-01-05T00:00:00Z"));
+}
+
 #[tokio::test]
 async fn unique_and_shared_sizes_when_tags_share_layer() {
     let (_dir, state, app) = harness().await;

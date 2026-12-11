@@ -14,6 +14,7 @@ import { auth } from '../api/endpoints'
 const FALLBACK: AuthConfig = {
   local_login_enabled: true,
   registration_enabled: true,
+  two_factor_enabled: true,
   providers: [],
 }
 

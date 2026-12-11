@@ -119,6 +119,7 @@ export const namespaceSchema = v.object({
   is_public: v.boolean(),
   repository_count: v.number(),
   created_at: timestampSchema,
+  updated_at: timestampSchema,
 })
 export type Namespace = v.InferOutput<typeof namespaceSchema>
 
@@ -599,6 +600,8 @@ export const authUserSchema = v.object({
   first_name: v.nullable(v.string()),
   last_name: v.nullable(v.string()),
   email_verified: v.boolean(),
+  /** False for accounts provisioned through OpenID Connect (no password). */
+  has_password: v.boolean(),
   is_admin: v.boolean(),
   avatar_url: v.nullable(v.string()),
   avatar_hash: v.string(),
@@ -625,6 +628,8 @@ export type AuthProvider = v.InferOutput<typeof authProviderSchema>
 export const authConfigSchema = v.object({
   local_login_enabled: v.boolean(),
   registration_enabled: v.boolean(),
+  /** False when `TWO_FACTOR_ENABLED=false`; hides and disables 2FA. */
+  two_factor_enabled: v.boolean(),
   providers: v.array(authProviderSchema),
 })
 export type AuthConfig = v.InferOutput<typeof authConfigSchema>

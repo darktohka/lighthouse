@@ -113,6 +113,18 @@ export function ExplorePage() {
     [filtered.repositories, sort, order],
   )
 
+  // Namespaces follow the same recency ordering the API returns: the most
+  // recently updated repository first.
+  const sortedNamespaces = useMemo(
+    () =>
+      [...filtered.namespaces].sort(
+        (a, b) =>
+          b.updated_at.localeCompare(a.updated_at) ||
+          a.name.localeCompare(b.name),
+      ),
+    [filtered.namespaces],
+  )
+
   const visibleRepositories = useMemo(
     () => sortedRepositories.slice((page - 1) * PER_PAGE, page * PER_PAGE),
     [sortedRepositories, page],
@@ -146,9 +158,9 @@ export function ExplorePage() {
               <h2 id="namespaces" className="text-base font-semibold">
                 Namespaces
               </h2>
-              <CounterLabel>{filtered.namespaces.length}</CounterLabel>
+              <CounterLabel>{sortedNamespaces.length}</CounterLabel>
             </div>
-            {filtered.namespaces.length === 0 ? (
+            {sortedNamespaces.length === 0 ? (
               <EmptyState
                 title="No namespaces"
                 description="You don't have access to any namespaces yet."
@@ -156,7 +168,7 @@ export function ExplorePage() {
               />
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {filtered.namespaces.map((item) => (
+                {sortedNamespaces.map((item) => (
                   <li key={item.id}>
                     <Link
                       to={
@@ -188,7 +200,8 @@ export function ExplorePage() {
                         </p>
                       ) : null}
                       <p className="mt-2 text-xs text-muted">
-                        {item.repository_count} repositories
+                        {item.repository_count} repositories · updated{' '}
+                        {formatRelativeTime(item.updated_at)}
                       </p>
                     </Link>
                   </li>

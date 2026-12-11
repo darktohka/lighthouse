@@ -201,6 +201,7 @@ async fn public_config(State(state): State<AppState>) -> Json<Value> {
         "local_login_enabled": state.config.local_login_enabled,
         "registration_enabled": state.config.registration_enabled
             && state.config.local_login_enabled,
+        "two_factor_enabled": state.config.two_factor_enabled,
         "providers": providers,
     }))
 }
@@ -1948,6 +1949,16 @@ buJ1deEkvmZY5jQ6KSJ4/Uyz6BcPM1c5WgPmWuqFTfIu5CV+UdDF3Nr7RQQVOKYZ
             body["providers"][0]["login_url"],
             "/api/auth/oidc/mock/login"
         );
+
+        // With one provider and no password login, `/login` never renders the
+        // SPA: the browser is sent straight to the provider.
+        let response = call(&app, Method::GET, "/login", None).await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(header(&response, "location"), "/api/auth/oidc/mock/login");
+
+        // A failed callback must reach the page so it can show the error.
+        let response = call(&app, Method::GET, "/login?oidc_error=invalid_state", None).await;
+        assert_ne!(response.status(), StatusCode::SEE_OTHER);
 
         let response = call(
             &app,

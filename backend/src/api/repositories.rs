@@ -358,6 +358,37 @@ async fn repo_pull_counts(state: &AppState) -> ApiResult<HashMap<i64, i64>> {
     Ok(rows.into_iter().collect())
 }
 
+/// Latest tag `updated_at` per repository, restricted to `repository_ids`.
+///
+/// This is the "last updated image" timestamp: pushing or retagging only
+/// writes `tags.updated_at`, so `repositories.updated_at` (metadata edits and
+/// creation) is not a content timestamp. Repositories without tags are absent
+/// from the map and callers fall back to the repository row.
+pub(crate) async fn repository_updated_ats(
+    state: &AppState,
+    repository_ids: &[i64],
+) -> ApiResult<HashMap<i64, DateTime<Utc>>> {
+    let mut updated: HashMap<i64, DateTime<Utc>> = HashMap::new();
+    if repository_ids.is_empty() {
+        return Ok(updated);
+    }
+    let placeholders = vec!["?"; repository_ids.len()].join(",");
+    let sql = format!(
+        "SELECT repository_id, updated_at FROM tags WHERE repository_id IN ({placeholders})"
+    );
+    let mut query = sqlx::query_as::<_, (i64, DateTime<Utc>)>(sqlx::AssertSqlSafe(sql));
+    for id in repository_ids {
+        query = query.bind(*id);
+    }
+    for (repository_id, updated_at) in query.fetch_all(&state.db).await? {
+        let entry = updated.entry(repository_id).or_insert(updated_at);
+        if updated_at > *entry {
+            *entry = updated_at;
+        }
+    }
+    Ok(updated)
+}
+
 async fn repository_pull_count(state: &AppState, repository_id: i64) -> ApiResult<i64> {
     let count: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(pulls), 0) FROM pull_stats WHERE repository_id = ?",
@@ -1080,6 +1111,13 @@ pub(crate) async fn build_detail(
     let (total_size, unique_size) = repository_blob_totals(&rowset, repository.id);
 
     let tag_count = tags.len() as i64;
+    // The repository's "last updated" is its newest tag, not the row itself:
+    // pushes and retags only touch `tags.updated_at`.
+    let updated_at = tags
+        .iter()
+        .map(|tag| tag.updated_at)
+        .max()
+        .unwrap_or(repository.updated_at);
     let manifest_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM manifest_repositories WHERE repository_id = ?")
             .bind(repository.id)
@@ -1106,6 +1144,7 @@ pub(crate) async fn build_detail(
             tag_count,
             total_size,
             pull_count,
+            updated_at,
         ),
         manifest_count,
         platform_count: platforms.len() as i64,
@@ -1141,6 +1180,11 @@ pub(crate) async fn namespace_repository_summaries(
     let sizes = super::repository_size_map(&rowset);
     let tag_counts = repo_tag_counts(state).await?;
     let pull_counts = repo_pull_counts(state).await?;
+    let repository_ids: Vec<i64> = repositories
+        .iter()
+        .map(|repository| repository.id)
+        .collect();
+    let updated_ats = repository_updated_ats(state, &repository_ids).await?;
 
     let mut summaries = Vec::new();
     for repository in repositories {
@@ -1148,12 +1192,17 @@ pub(crate) async fn namespace_repository_summaries(
             continue;
         }
         let size = sizes.get(&repository.id).map(|value| value.0).unwrap_or(0);
+        let updated_at = updated_ats
+            .get(&repository.id)
+            .copied()
+            .unwrap_or(repository.updated_at);
         summaries.push(RepositorySummary::new(
             &repository,
             namespace.name.clone(),
             tag_counts.get(&repository.id).copied().unwrap_or(0),
             size,
             pull_counts.get(&repository.id).copied().unwrap_or(0),
+            updated_at,
         ));
     }
     Ok(summaries)
