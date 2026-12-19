@@ -35,8 +35,10 @@ struct AuditQuery {
     actor_user_id: Option<i64>,
     #[serde(default)]
     success: Option<bool>,
-    #[serde(flatten)]
-    page: crate::api::PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 async fn audit(
@@ -44,7 +46,7 @@ async fn audit(
     Admin(_ctx): Admin,
     Query(query): Query<AuditQuery>,
 ) -> ApiResult<Response> {
-    let pagination = crate::api::Pagination::from_query(&query.page);
+    let pagination = crate::api::Pagination::from_parts(query.page, query.per_page);
     let filter = AuditFilter {
         q: query.q,
         action: query.action,
@@ -66,8 +68,10 @@ struct LoginQuery {
     kind: Option<String>,
     #[serde(default)]
     success: Option<bool>,
-    #[serde(flatten)]
-    page: crate::api::PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -120,7 +124,7 @@ async fn login_events(
     Admin(_ctx): Admin,
     Query(query): Query<LoginQuery>,
 ) -> ApiResult<Response> {
-    let pagination = crate::api::Pagination::from_query(&query.page);
+    let pagination = crate::api::Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new(
         "SELECT COUNT(*) FROM login_events l LEFT JOIN users u ON u.id = l.user_id WHERE 1=1",
@@ -158,8 +162,10 @@ struct RegistryQuery {
     user_id: Option<i64>,
     #[serde(default)]
     repository_id: Option<i64>,
-    #[serde(flatten)]
-    page: crate::api::PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -223,7 +229,7 @@ async fn registry_events(
     Admin(_ctx): Admin,
     Query(query): Query<RegistryQuery>,
 ) -> ApiResult<Response> {
-    let pagination = crate::api::Pagination::from_query(&query.page);
+    let pagination = crate::api::Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new(
         "SELECT COUNT(*) FROM registry_events e LEFT JOIN users u ON u.id = e.user_id WHERE 1=1",

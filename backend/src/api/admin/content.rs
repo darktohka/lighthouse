@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sqlx::QueryBuilder;
 
 use crate::api::{
-    PageQuery, Pagination, avatar_hash, load_tag_blob_rows, namespace_by_id, repository_size_map,
+    Pagination, avatar_hash, load_tag_blob_rows, namespace_by_id, repository_size_map,
     tag_size_map, user_summaries, user_summary,
 };
 use crate::auth::middleware::Admin;
@@ -186,8 +186,10 @@ struct NamespaceListQuery {
     q: Option<String>,
     #[serde(default)]
     kind: Option<String>,
-    #[serde(flatten)]
-    page: PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 fn push_namespace_filters(
@@ -241,7 +243,7 @@ async fn list_namespaces(
     Admin(_ctx): Admin,
     Query(query): Query<NamespaceListQuery>,
 ) -> ApiResult<Response> {
-    let pagination = Pagination::from_query(&query.page);
+    let pagination = Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new(
         "SELECT COUNT(*) FROM namespaces n LEFT JOIN users u ON u.id = n.owner_user_id WHERE 1=1",
@@ -798,8 +800,10 @@ struct RepositoryListQuery {
     hidden: Option<bool>,
     #[serde(default)]
     sort: Option<String>,
-    #[serde(flatten)]
-    page: PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 fn push_repository_filters(
@@ -860,7 +864,7 @@ async fn list_repositories(
     Admin(_ctx): Admin,
     Query(query): Query<RepositoryListQuery>,
 ) -> ApiResult<Response> {
-    let pagination = Pagination::from_query(&query.page);
+    let pagination = Pagination::from_parts(query.page, query.per_page);
     let sort = query.sort.as_deref().unwrap_or("updated").trim();
     if sort != "updated" && sort != "name" && sort != "size" {
         return Err(ApiError::bad_request(

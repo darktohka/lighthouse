@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::QueryBuilder;
 
-use crate::api::{PageQuery, Pagination};
+use crate::api::Pagination;
 use crate::auth::middleware::Admin;
 use crate::error::{ApiError, ApiResult};
 use crate::logging::ClientIp;
@@ -59,8 +59,10 @@ const APP_PASSWORD_SELECT: &str = "SELECT a.id, a.user_id, u.username, a.name, a
 struct CredentialListQuery {
     #[serde(default)]
     q: Option<String>,
-    #[serde(flatten)]
-    page: PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 fn push_app_password_filters(
@@ -84,7 +86,7 @@ async fn list_app_passwords(
     Admin(_ctx): Admin,
     Query(query): Query<CredentialListQuery>,
 ) -> ApiResult<Response> {
-    let pagination = Pagination::from_query(&query.page);
+    let pagination = Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new(
         "SELECT COUNT(*) FROM app_passwords a JOIN users u ON u.id = a.user_id WHERE 1=1",
@@ -211,7 +213,7 @@ async fn list_service_accounts(
     Admin(_ctx): Admin,
     Query(query): Query<CredentialListQuery>,
 ) -> ApiResult<Response> {
-    let pagination = Pagination::from_query(&query.page);
+    let pagination = Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new(
         "SELECT COUNT(*) FROM service_accounts a JOIN users u ON u.id = a.owner_user_id WHERE 1=1",

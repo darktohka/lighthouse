@@ -838,3 +838,36 @@ async fn temporary_password_must_be_changed_and_keeps_the_current_session() {
         json!(false)
     );
 }
+
+#[tokio::test]
+async fn list_endpoints_accept_pagination_and_filters() {
+    let (_dir, state, app) = harness().await;
+    let admin = create_user(&state, "admin").await;
+    promote(&state, &admin).await;
+    create_user(&state, "bob").await;
+    let ctx = admin_actor(&admin);
+
+    let urls = [
+        "/api/admin/users?page=1&per_page=25",
+        "/api/admin/users?filter=admin&sort=username&page=2&per_page=10",
+        "/api/admin/namespaces?page=1&per_page=25&kind=user",
+        "/api/admin/repositories?page=1&per_page=25&sort=name",
+        "/api/admin/repositories?visibility=public&hidden=false&page=1&per_page=25",
+        "/api/admin/app-passwords?page=1&per_page=25",
+        "/api/admin/service-accounts?page=1&per_page=25",
+        "/api/admin/audit?page=1&per_page=25",
+        "/api/admin/audit?success=false&page=1&per_page=25",
+        "/api/admin/login-events?page=1&per_page=25",
+        "/api/admin/login-events?success=false&page=1&per_page=25",
+        "/api/admin/registry-events?page=1&per_page=25",
+    ];
+    for uri in urls {
+        let response = call(&app, Method::GET, uri, Some(ctx.clone()), None).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        let body = body_json(response).await;
+        assert!(body["items"].is_array(), "{uri}");
+        assert!(body["total"].is_number(), "{uri}");
+        assert!(body["page"].is_number(), "{uri}");
+        assert!(body["per_page"].is_number(), "{uri}");
+    }
+}

@@ -67,8 +67,18 @@ pub struct Pagination {
 
 impl Pagination {
     pub fn from_query(query: &PageQuery) -> Self {
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
+        Self::from_parts(query.page, query.per_page)
+    }
+
+    /// Normalizes a page and page size that were deserialized independently.
+    ///
+    /// Administrator query structs list `page`/`per_page` directly instead of
+    /// flattening `PageQuery`: `serde_urlencoded` hands flattened scalar fields
+    /// to the target type as strings, so `?page=1` would otherwise fail with
+    /// "invalid type: string, expected i64".
+    pub fn from_parts(page: Option<i64>, per_page: Option<i64>) -> Self {
+        let page = page.unwrap_or(1).max(1);
+        let per_page = per_page.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
         Self { page, per_page }
     }
 

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::QueryBuilder;
 
-use crate::api::{PageQuery, Pagination, avatar_hash, load_user};
+use crate::api::{Pagination, avatar_hash, load_user};
 use crate::auth::middleware::Admin;
 use crate::auth::password;
 use crate::error::{ApiError, ApiResult};
@@ -82,8 +82,10 @@ struct ListQuery {
     filter: Option<String>,
     #[serde(default)]
     sort: Option<String>,
-    #[serde(flatten)]
-    page: PageQuery,
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    per_page: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -213,7 +215,7 @@ async fn list(
     Admin(_ctx): Admin,
     Query(query): Query<ListQuery>,
 ) -> ApiResult<Response> {
-    let pagination = Pagination::from_query(&query.page);
+    let pagination = Pagination::from_parts(query.page, query.per_page);
 
     let mut count = QueryBuilder::<sqlx::Sqlite>::new("SELECT COUNT(*) FROM users u WHERE 1=1");
     push_user_filters(&mut count, query.q.as_deref(), query.filter.as_deref())?;
