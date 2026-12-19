@@ -432,3 +432,35 @@ utilities numerically, so `inputClasses('py-0')` silently loses to its own
 - Long repository names use a splat route (`/repositories/:namespace/*`); every
   segment is encoded individually with the shared path helpers.
 
+
+---
+
+## Administration pages (append-only)
+
+The panel lives under `/admin` and reuses the standard primitives:
+
+```
+pages/admin/
+├── AdminOverviewPage.tsx      counts, storage, recent tasks/audit
+├── AdminUsersPage.tsx         directory, search/filter/pagination, create
+├── AdminUserPage.tsx          detail tabs, password/2FA/session actions
+├── AdminNamespacesPage.tsx    all namespaces + member/ownership dialog
+├── AdminRepositoriesPage.tsx  all images + visibility/tag dialog
+├── AdminCredentialsPage.tsx   global app-password/service-account inventory
+├── AdminMaintenancePage.tsx   task cards, polling, history
+├── AdminAuditPage.tsx         admin/sign-in/registry event tabs
+└── AdminSystemPage.tsx        read-only effective configuration
+components/admin/
+├── AdminLayout.tsx            section nav + outlet
+├── RequireAdmin.tsx           administrator route guard
+├── AdminBits.tsx              task/account status labels
+├── UserDialogs.tsx / UserTable.tsx
+├── NamespaceAdminDialog.tsx / RepositoryAdminDialog.tsx
+├── TaskPanels.tsx / AuditTables.tsx
+```
+
+Routes are declared before the `:namespace` catch-all in `App.tsx`.
+`RequireAuth` redirects an account with `must_change_password` to
+`/settings?tab=password&required=1` until the temporary password is replaced.
+All admin responses are parsed through the schemas in `api/schemas.ts`; the
+bindings live under the `admin` export in `api/endpoints.ts`.

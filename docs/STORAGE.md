@@ -169,7 +169,10 @@ reclaimed immediately rather than lingering until a scheduled run.
 In-progress uploads are never touched.
 
 `GcReport` reports `marked`, `blobs_deleted`, `manifests_deleted` and
-`bytes_reclaimed`.
+`bytes_reclaimed`. Administrators can run the same pass from
+**Admin → Maintenance** as `gc_dry_run` (report only) or `gc_run` (live), with
+an optional grace override; the task history keeps the result. See
+[`ADMIN.md`](ADMIN.md).
 
 ---
 

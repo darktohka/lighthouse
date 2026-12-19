@@ -10,6 +10,25 @@ import * as v from 'valibot'
 import { api, refreshSession, type RequestOptions } from './client'
 import {
   activityEntrySchema,
+  adminAuditEntrySchema,
+  adminCredentialAppPasswordSchema,
+  adminCredentialServiceAccountSchema,
+  adminLoginEventSchema,
+  adminNamespaceDetailSchema,
+  adminNamespaceListItemSchema,
+  adminOverviewSchema,
+  adminPasswordResetResultSchema,
+  adminRegistryEventSchema,
+  adminRepositoryDetailSchema,
+  adminRepositoryListItemSchema,
+  adminResendVerificationResultSchema,
+  adminSetPasswordResultSchema,
+  adminSystemSchema,
+  adminTaskListSchema,
+  adminTaskSchema,
+  adminUserDetailSchema,
+  adminUserListItemSchema,
+  adminUserResponseSchema,
   analyticsOverviewSchema,
   appPasswordCategorySchema,
   appPasswordSchema,
@@ -58,6 +77,8 @@ import {
   type CreateServiceAccountGrant,
   type CreateServiceAccountIpRange,
   type ForgotPasswordRequest,
+  type AdminCreateUser,
+  type AdminUpdateUser,
   type LoginRequest,
   type RegisterRequest,
   type ResetPasswordRequest,
@@ -868,5 +889,380 @@ export const authSessions = {
       loginHistoryResponseSchema,
       options,
     )
+  },
+}
+
+// ---------------------------------------------------------------------------
+// Administration (API.md §14)
+// ---------------------------------------------------------------------------
+
+const adminUserPageSchema = pageSchema(adminUserListItemSchema)
+const adminNamespacePageSchema = pageSchema(adminNamespaceListItemSchema)
+const adminRepositoryPageSchema = pageSchema(adminRepositoryListItemSchema)
+const adminAuditPageSchema = pageSchema(adminAuditEntrySchema)
+const adminLoginEventPageSchema = pageSchema(adminLoginEventSchema)
+const adminRegistryEventPageSchema = pageSchema(adminRegistryEventSchema)
+const adminCredentialAppPasswordPageSchema = pageSchema(
+  adminCredentialAppPasswordSchema,
+)
+const adminCredentialServiceAccountPageSchema = pageSchema(
+  adminCredentialServiceAccountSchema,
+)
+
+export type AdminUserListParams = {
+  q?: string
+  filter?: string
+  sort?: string
+  page?: number
+  per_page?: number
+}
+
+export type AdminNamespaceListParams = {
+  q?: string
+  kind?: string
+  page?: number
+  per_page?: number
+}
+
+export type AdminRepositoryListParams = {
+  q?: string
+  namespace?: string
+  visibility?: string
+  hidden?: boolean
+  sort?: string
+  page?: number
+  per_page?: number
+}
+
+export type AdminAuditParams = {
+  q?: string
+  action?: string
+  target_kind?: string
+  actor_user_id?: number
+  success?: boolean
+  page?: number
+  per_page?: number
+}
+
+export type AdminLoginEventParams = {
+  q?: string
+  user_id?: number
+  kind?: string
+  success?: boolean
+  page?: number
+  per_page?: number
+}
+
+export type AdminRegistryEventParams = {
+  q?: string
+  action?: string
+  user_id?: number
+  repository_id?: number
+  page?: number
+  per_page?: number
+}
+
+export type AdminCredentialListParams = {
+  q?: string
+  page?: number
+  per_page?: number
+}
+
+export const admin = {
+  overview(options?: RequestOptions) {
+    return api.get('/admin/overview', adminOverviewSchema, options)
+  },
+
+  system(options?: RequestOptions) {
+    return api.get('/admin/system', adminSystemSchema, options)
+  },
+
+  tasks: {
+    list(limit = 25, options?: RequestOptions) {
+      return api.get(
+        `/admin/tasks${buildQuery({ limit })}`,
+        adminTaskListSchema,
+        options,
+      )
+    },
+
+    get(id: string, options?: RequestOptions) {
+      return api.get(
+        `/admin/tasks/${encodeURIComponent(id)}`,
+        adminTaskSchema,
+        options,
+      )
+    },
+
+    start(kind: string, params: Record<string, unknown> = {}) {
+      return api.post('/admin/tasks', adminTaskSchema, { kind, params })
+    },
+  },
+
+  users: {
+    list(params: AdminUserListParams = {}, options?: RequestOptions) {
+      return api.get(
+        `/admin/users${buildQuery({ ...params })}`,
+        adminUserPageSchema,
+        options,
+      )
+    },
+
+    get(id: number, options?: RequestOptions) {
+      return api.get(`/admin/users/${id}`, adminUserDetailSchema, options)
+    },
+
+    create(body: AdminCreateUser) {
+      return api.post('/admin/users', adminUserResponseSchema, body)
+    },
+
+    update(id: number, body: AdminUpdateUser) {
+      return api.patch(`/admin/users/${id}`, adminUserResponseSchema, body)
+    },
+
+    disable(id: number, confirm: string, reason?: string) {
+      return api.postVoid(`/admin/users/${id}/disable`, { confirm, reason })
+    },
+
+    enable(id: number) {
+      return api.postVoid(`/admin/users/${id}/enable`)
+    },
+
+    resetPassword(
+      id: number,
+      body: {
+        mode: 'link' | 'email' | 'temporary'
+        password?: string
+        must_change?: boolean
+      },
+    ) {
+      return api.post(
+        `/admin/users/${id}/password-reset`,
+        adminPasswordResetResultSchema,
+        body,
+      )
+    },
+
+    setPassword(
+      id: number,
+      body: { password: string | null; must_change?: boolean },
+    ) {
+      return api.post(
+        `/admin/users/${id}/password`,
+        adminSetPasswordResultSchema,
+        body,
+      )
+    },
+
+    verifyEmail(id: number) {
+      return api.postVoid(`/admin/users/${id}/email/verify`)
+    },
+
+    resendVerification(id: number) {
+      return api.post(
+        `/admin/users/${id}/email/resend`,
+        adminResendVerificationResultSchema,
+      )
+    },
+
+    resetTwoFactor(id: number) {
+      return api.postVoid(`/admin/users/${id}/two-factor/reset`)
+    },
+
+    revokeSessions(id: number) {
+      return api.post(`/admin/users/${id}/sessions/revoke`, v.object({
+        revoked: v.number(),
+      }))
+    },
+
+    revokeSession(id: number, sessionId: string) {
+      return api.deleteVoid(
+        `/admin/users/${id}/sessions/${encodeURIComponent(sessionId)}`,
+      )
+    },
+
+    revokeAppPassword(id: number, appPasswordId: number) {
+      return api.deleteVoid(
+        `/admin/users/${id}/app-passwords/${appPasswordId}`,
+      )
+    },
+
+    deleteServiceAccount(id: number, accountId: number) {
+      return api.deleteVoid(
+        `/admin/users/${id}/service-accounts/${accountId}`,
+      )
+    },
+
+    unlinkIdentity(id: number, identityId: number) {
+      return api.deleteVoid(
+        `/admin/users/${id}/oidc-identities/${identityId}`,
+      )
+    },
+
+    remove(id: number, confirm: string) {
+      return api.deleteVoidJson(`/admin/users/${id}`, { confirm })
+    },
+  },
+
+  namespaces: {
+    list(
+      params: AdminNamespaceListParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/namespaces${buildQuery({ ...params })}`,
+        adminNamespacePageSchema,
+        options,
+      )
+    },
+
+    get(id: number, options?: RequestOptions) {
+      return api.get(
+        `/admin/namespaces/${id}`,
+        adminNamespaceDetailSchema,
+        options,
+      )
+    },
+
+    update(
+      id: number,
+      body: { description?: string | null; is_public?: boolean },
+    ) {
+      return api.patch(
+        `/admin/namespaces/${id}`,
+        adminNamespaceListItemSchema,
+        body,
+      )
+    },
+
+    remove(id: number, confirm: string) {
+      return api.deleteVoidJson(`/admin/namespaces/${id}`, { confirm })
+    },
+
+    addMember(id: number, username: string, role: 'admin' | 'member') {
+      return api.postVoid(`/admin/namespaces/${id}/members`, {
+        username,
+        role,
+      })
+    },
+
+    removeMember(id: number, userId: number) {
+      return api.deleteVoid(`/admin/namespaces/${id}/members/${userId}`)
+    },
+
+    transfer(id: number, username: string) {
+      return api.postVoid(`/admin/namespaces/${id}/transfer`, { username })
+    },
+  },
+
+  repositories: {
+    list(
+      params: AdminRepositoryListParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/repositories${buildQuery({ ...params })}`,
+        adminRepositoryPageSchema,
+        options,
+      )
+    },
+
+    get(id: number, options?: RequestOptions) {
+      return api.get(
+        `/admin/repositories/${id}`,
+        adminRepositoryDetailSchema,
+        options,
+      )
+    },
+
+    update(
+      id: number,
+      body: {
+        description?: string | null
+        is_public?: boolean
+        is_hidden?: boolean
+      },
+    ) {
+      return api.patch(
+        `/admin/repositories/${id}`,
+        adminRepositoryListItemSchema,
+        body,
+      )
+    },
+
+    remove(id: number, confirm: string) {
+      return api.deleteVoidJson(`/admin/repositories/${id}`, { confirm })
+    },
+
+    deleteTags(id: number, tags: string[], confirm: string) {
+      return api.postVoid(`/admin/repositories/${id}/tags/delete`, {
+        tags,
+        confirm,
+      })
+    },
+  },
+
+  credentials: {
+    appPasswords(
+      params: AdminCredentialListParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/app-passwords${buildQuery({ ...params })}`,
+        adminCredentialAppPasswordPageSchema,
+        options,
+      )
+    },
+
+    serviceAccounts(
+      params: AdminCredentialListParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/service-accounts${buildQuery({ ...params })}`,
+        adminCredentialServiceAccountPageSchema,
+        options,
+      )
+    },
+
+    revokeAppPassword(id: number) {
+      return api.deleteVoid(`/admin/app-passwords/${id}`)
+    },
+
+    deleteServiceAccount(id: number) {
+      return api.deleteVoid(`/admin/service-accounts/${id}`)
+    },
+  },
+
+  audit: {
+    actions(params: AdminAuditParams = {}, options?: RequestOptions) {
+      return api.get(
+        `/admin/audit${buildQuery({ ...params })}`,
+        adminAuditPageSchema,
+        options,
+      )
+    },
+
+    loginEvents(
+      params: AdminLoginEventParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/login-events${buildQuery({ ...params })}`,
+        adminLoginEventPageSchema,
+        options,
+      )
+    },
+
+    registryEvents(
+      params: AdminRegistryEventParams = {},
+      options?: RequestOptions,
+    ) {
+      return api.get(
+        `/admin/registry-events${buildQuery({ ...params })}`,
+        adminRegistryEventPageSchema,
+        options,
+      )
+    },
   },
 }

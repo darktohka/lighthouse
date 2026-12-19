@@ -19,6 +19,7 @@ mod routes;
 mod state;
 mod static_files;
 mod storage;
+mod tasks;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -40,7 +41,7 @@ const MAINTENANCE_IDLE: Duration = Duration::from_secs(60);
 ///
 /// Registry timestamps are UTC, so the schedule is too: the sweep fires once a
 /// day at 00:00 UTC rather than on a rolling interval.
-fn until_next_midnight(now: chrono::DateTime<chrono::Utc>) -> Duration {
+pub(crate) fn until_next_midnight(now: chrono::DateTime<chrono::Utc>) -> Duration {
     let tomorrow = now.date_naive() + chrono::Days::new(1);
     let midnight = tomorrow
         .and_hms_opt(0, 0, 0)

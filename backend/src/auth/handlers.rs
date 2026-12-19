@@ -117,6 +117,7 @@ pub(crate) struct UserView {
     email_verified: bool,
     has_password: bool,
     is_admin: bool,
+    must_change_password: bool,
     avatar_url: Option<String>,
     avatar_hash: String,
     theme: String,
@@ -134,6 +135,7 @@ impl From<&User> for UserView {
             email_verified: user.email_verified,
             has_password: crate::auth::password::has_password(&user.password_hash),
             is_admin: user.is_admin,
+            must_change_password: user.must_change_password,
             avatar_url: user.avatar_url.clone(),
             avatar_hash: crate::api::avatar_hash(&user.email),
             theme: user.theme.clone(),
@@ -425,6 +427,23 @@ async fn login(
         return Err(invalid_credentials());
     }
 
+    if user.disabled_at.is_some() {
+        crate::auth::record_login_event(
+            &state.db,
+            LoginAttempt {
+                user_id: Some(user.id),
+                service_account_id: None,
+                username: Some(&identifier),
+                success: false,
+                kind: "password",
+                ip: ip.as_deref(),
+                user_agent: user_agent.as_deref(),
+            },
+        )
+        .await;
+        return Err(crate::auth::account_disabled());
+    }
+
     let totp_enabled: bool = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = ?")
         .bind(user.id)
         .fetch_one(&state.db)
@@ -483,6 +502,9 @@ pub(crate) async fn establish_session(
     ip: Option<&str>,
     kind: &str,
 ) -> ApiResult<(HeaderValue, String)> {
+    if user.disabled_at.is_some() {
+        return Err(crate::auth::account_disabled());
+    }
     let user_agent = header_user_agent(headers);
     let (session, refresh_token) = sessions::create(
         state,
@@ -531,6 +553,10 @@ async fn login_two_factor(
     let claims = tokens::verify_mfa_token(&state.config, &request.mfa_token)
         .map_err(|_| ApiError::unauthorized("two-factor challenge is invalid or expired"))?;
     let user = load_user(&state.db, claims.sub).await?;
+
+    if user.disabled_at.is_some() {
+        return Err(crate::auth::account_disabled());
+    }
 
     let ip = client_ip.0;
     enforce_limit(
@@ -681,6 +707,11 @@ async fn refresh(
     let session = sessions::find_by_refresh_token(&state.db, &request.refresh_token)
         .await?
         .ok_or_else(|| ApiError::unauthorized("refresh token is not valid"))?;
+
+    if crate::auth::is_disabled(&state.db, session.user_id).await {
+        sessions::revoke(&state, &session.id).await?;
+        return Err(crate::auth::account_disabled());
+    }
 
     let rotated = sessions::rotate_refresh(&state, &session.id, &request.refresh_token).await?;
     let cookie = sessions::set_access_cookie(&state.config, &rotated.access_token)?;
@@ -918,12 +949,14 @@ async fn reset_password(
         return Err(passwordless_account());
     }
     let hash = crate::auth::password::hash_password(&request.password)?;
-    sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
-        .bind(&hash)
-        .bind(Utc::now())
-        .bind(user_id)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?",
+    )
+    .bind(&hash)
+    .bind(Utc::now())
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
     sessions::revoke_all_for_user(&state, user_id).await?;
     crate::auth::registry_refresh::revoke_for_user(&state, user_id).await?;
     Ok(Json(json!({ "reset": true })).into_response())
@@ -950,13 +983,17 @@ async fn change_password(
     }
     validate_password(&request.new_password)?;
     let hash = crate::auth::password::hash_password(&request.new_password)?;
-    sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
-        .bind(&hash)
-        .bind(Utc::now())
-        .bind(user_id)
-        .execute(&state.db)
-        .await?;
-    sessions::revoke_all_for_user(&state, user_id).await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?",
+    )
+    .bind(&hash)
+    .bind(Utc::now())
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
+    // Keep the caller signed in on the session they changed the password from;
+    // every other session and registry credential is revoked.
+    sessions::revoke_all_except(&state, user_id, ctx.session_id.as_deref()).await?;
     crate::auth::registry_refresh::revoke_for_user(&state, user_id).await?;
     Ok(Json(json!({ "changed": true })).into_response())
 }
@@ -1071,7 +1108,7 @@ fn header_user_agent(headers: &HeaderMap) -> Option<String> {
         .map(str::to_string)
 }
 
-fn validate_username(raw: &str) -> ApiResult<String> {
+pub(crate) fn validate_username(raw: &str) -> ApiResult<String> {
     let username = raw.trim().to_ascii_lowercase();
     if username.len() < 2 || username.len() > 39 || username.contains('/') {
         return Err(ApiError::bad_request(
@@ -1086,7 +1123,7 @@ fn validate_username(raw: &str) -> ApiResult<String> {
     }
 }
 
-fn validate_email(raw: &str) -> ApiResult<String> {
+pub(crate) fn validate_email(raw: &str) -> ApiResult<String> {
     let email = raw.trim().to_ascii_lowercase();
     let Some((local, domain)) = email.split_once('@') else {
         return Err(ApiError::bad_request("invalid e-mail address"));
@@ -1104,7 +1141,7 @@ fn validate_email(raw: &str) -> ApiResult<String> {
     Ok(email)
 }
 
-fn validate_password(password: &str) -> ApiResult<()> {
+pub(crate) fn validate_password(password: &str) -> ApiResult<()> {
     if password.len() < 8 || password.len() > 128 {
         return Err(ApiError::bad_request(
             "password must be between 8 and 128 characters",
@@ -1163,7 +1200,7 @@ async fn email_taken(db: &Db, email: &str) -> ApiResult<bool> {
     Ok(found.is_some())
 }
 
-fn is_unique_violation(err: &sqlx::Error) -> bool {
+pub(crate) fn is_unique_violation(err: &sqlx::Error) -> bool {
     matches!(err, sqlx::Error::Database(db) if db.message().contains("UNIQUE constraint failed"))
 }
 

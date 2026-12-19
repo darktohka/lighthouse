@@ -28,6 +28,7 @@ const OIDC_ERROR_MESSAGES: Record<string, string> = {
     'The identity provider returned inconsistent account information.',
   provisioning_failed:
     'No account could be created or matched for this identity. Contact an administrator.',
+  account_disabled: 'This account has been suspended by an administrator.',
   session_failed: 'The session could not be created. Please try again.',
 }
 

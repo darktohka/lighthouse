@@ -635,3 +635,76 @@ unauthorized` for an anonymous caller; only the sign-in, registration,
 password-recovery, captcha, registry-token and public-config routes above stay
 reachable. OCI `/v2` authorization likewise grants anonymous callers nothing,
 so `docker login` is required before any pull.
+
+---
+
+## 14. Administration
+
+Every route below requires a signed-in account with `users.is_admin = 1`. The
+backend `Admin` extractor rejects anonymous callers, registry bearer tokens and
+app-password credentials with `403 forbidden`. Responses carry
+`Cache-Control: no-store`.
+
+List endpoints accept `page` and `per_page` and return
+`{ "items": [...], "total": n, "page": n, "per_page": n }`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/overview` | instance counts, storage, 24-hour traffic, runtime, last GC, recent tasks and audit |
+| GET | `/admin/system` | read-only effective configuration (secrets masked) |
+| GET | `/admin/users` | `?q=&filter=admin\|unverified\|passwordless\|two_factor\|disabled\|active&sort=created\|username\|last_login\|repositories` |
+| GET | `/admin/users/export` | CSV of the same filtered directory |
+| POST | `/admin/users` | create a user even when registration is disabled |
+| GET | `/admin/users/{id}` | profile, security, OIDC identities/grants, namespaces, credentials, sessions, activity |
+| PATCH | `/admin/users/{id}` | edit profile/e-mail/verification/admin flag; usernames are immutable |
+| DELETE | `/admin/users/{id}` | body `{confirm: username}`; cascades owned content |
+| POST | `/admin/users/{id}/disable` | body `{confirm: username, reason?}` |
+| POST | `/admin/users/{id}/enable` | reinstate the account |
+| POST | `/admin/users/{id}/password-reset` | `{mode: link\|email\|temporary, password?, must_change?}` |
+| POST | `/admin/users/{id}/password` | `{password: string\|null, must_change?}`; `null` removes the password |
+| POST | `/admin/users/{id}/email/verify` | mark verified |
+| POST | `/admin/users/{id}/email/resend` | send a fresh verification link |
+| POST | `/admin/users/{id}/two-factor/reset` | clear TOTP enrolment and backup codes |
+| POST | `/admin/users/{id}/sessions/revoke` | revoke every session and registry refresh token |
+| DELETE | `/admin/users/{id}/sessions/{session_id}` | revoke one session |
+| DELETE | `/admin/users/{id}/app-passwords/{id}` | revoke an app password |
+| DELETE | `/admin/users/{id}/service-accounts/{id}` | delete a service account |
+| DELETE | `/admin/users/{id}/oidc-identities/{id}` | unlink an identity |
+| GET | `/admin/namespaces` | `?q=&kind=user\|workspace` |
+| GET | `/admin/namespaces/{id}` | members and repositories |
+| PATCH | `/admin/namespaces/{id}` | description and visibility |
+| DELETE | `/admin/namespaces/{id}` | body `{confirm: name}`; workspaces only |
+| POST | `/admin/namespaces/{id}/members` | `{username, role}` |
+| DELETE | `/admin/namespaces/{id}/members/{user_id}` | remove a member |
+| POST | `/admin/namespaces/{id}/transfer` | `{username}`; workspaces only |
+| GET | `/admin/repositories` | `?q=&namespace=&visibility=&hidden=&sort=updated\|name\|size` |
+| GET | `/admin/repositories/export` | CSV of the filtered repository list |
+| GET | `/admin/repositories/{id}` | repository detail and tags |
+| PATCH | `/admin/repositories/{id}` | description, visibility, hidden |
+| DELETE | `/admin/repositories/{id}` | body `{confirm: name}` |
+| POST | `/admin/repositories/{id}/tags/delete` | `{tags: [...], confirm: name}` |
+| GET | `/admin/app-passwords` | global app-password inventory |
+| DELETE | `/admin/app-passwords/{id}` | revoke any app password |
+| GET | `/admin/service-accounts` | global service-account inventory |
+| DELETE | `/admin/service-accounts/{id}` | delete any service account |
+| GET | `/admin/tasks` | task history; `?limit=` |
+| POST | `/admin/tasks` | `{kind, params}` → `202` task |
+| GET | `/admin/tasks/{id}` | task status, result or error |
+| GET | `/admin/audit` | administrator actions |
+| GET | `/admin/login-events` | global sign-in history |
+| GET | `/admin/registry-events` | global registry operation log |
+
+Task kinds and the suspension semantics are documented in
+[`ADMIN.md`](ADMIN.md).
+
+### Admin error codes
+
+| Code | Status | Trigger |
+|---|---|---|
+| `forbidden` | 403 | caller is not an active administrator |
+| `account_disabled` | 403 | sign-in or token refresh for a suspended account |
+| `confirmation_mismatch` | 400 | destructive request without the target name |
+| `password_not_set` | 400 | reset link requested for an SSO-only account |
+| `email_taken` | 409 | e-mail already belongs to another account |
+| `email_already_verified` | 400 | resend verification for a verified address |
+| `conflict` | 409 | duplicate task/resource state |

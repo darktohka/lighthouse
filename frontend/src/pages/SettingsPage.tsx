@@ -60,9 +60,11 @@ export function SettingsPage() {
       (item.id !== 'security' || authConfig?.two_factor_enabled !== false),
   )
   const tab: SettingsTab =
-    requestedTab && tabs.some((item) => item.id === requestedTab)
-      ? (requestedTab as SettingsTab)
-      : 'profile'
+    user?.must_change_password === true
+      ? 'password'
+      : requestedTab && tabs.some((item) => item.id === requestedTab)
+        ? (requestedTab as SettingsTab)
+        : 'profile'
 
   const selectTab = (next: SettingsTab) => {
     const params = new URLSearchParams(searchParams)

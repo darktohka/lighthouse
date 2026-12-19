@@ -61,6 +61,11 @@ export function Header() {
               <NavLink to="/analytics" className={navLinkClass}>
                 Analytics
               </NavLink>
+              {user.is_admin ? (
+                <NavLink to="/admin" className={navLinkClass}>
+                  Admin
+                </NavLink>
+              ) : null}
             </>
           ) : null}
         </nav>

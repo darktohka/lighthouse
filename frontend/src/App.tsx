@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
 import { AppShell } from './components/AppShell'
+import { AdminLayout } from './components/admin/AdminLayout'
+import { RequireAdmin } from './components/admin/RequireAdmin'
 import { RequireAuth } from './components/RequireAuth'
 import { LoadingState } from './components/primitives/StateViews'
 import { DashboardPage } from './pages/DashboardPage'
@@ -26,6 +28,52 @@ import { WorkspaceCreatePage } from './pages/WorkspaceCreatePage'
 const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((module) => ({
     default: module.AnalyticsPage,
+  })),
+)
+
+const AdminOverviewPage = lazy(() =>
+  import('./pages/admin/AdminOverviewPage').then((module) => ({
+    default: module.AdminOverviewPage,
+  })),
+)
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/AdminUsersPage').then((module) => ({
+    default: module.AdminUsersPage,
+  })),
+)
+const AdminUserPage = lazy(() =>
+  import('./pages/admin/AdminUserPage').then((module) => ({
+    default: module.AdminUserPage,
+  })),
+)
+const AdminNamespacesPage = lazy(() =>
+  import('./pages/admin/AdminNamespacesPage').then((module) => ({
+    default: module.AdminNamespacesPage,
+  })),
+)
+const AdminRepositoriesPage = lazy(() =>
+  import('./pages/admin/AdminRepositoriesPage').then((module) => ({
+    default: module.AdminRepositoriesPage,
+  })),
+)
+const AdminCredentialsPage = lazy(() =>
+  import('./pages/admin/AdminCredentialsPage').then((module) => ({
+    default: module.AdminCredentialsPage,
+  })),
+)
+const AdminMaintenancePage = lazy(() =>
+  import('./pages/admin/AdminMaintenancePage').then((module) => ({
+    default: module.AdminMaintenancePage,
+  })),
+)
+const AdminAuditPage = lazy(() =>
+  import('./pages/admin/AdminAuditPage').then((module) => ({
+    default: module.AdminAuditPage,
+  })),
+)
+const AdminSystemPage = lazy(() =>
+  import('./pages/admin/AdminSystemPage').then((module) => ({
+    default: module.AdminSystemPage,
   })),
 )
 
@@ -107,6 +155,28 @@ export default function App() {
               </RequireAuth>
             }
           />
+          <Route
+            path="admin"
+            element={
+              <RequireAuth>
+                <RequireAdmin>
+                  <Suspense fallback={<LoadingState label="Loading administration…" />}>
+                    <AdminLayout />
+                  </Suspense>
+                </RequireAdmin>
+              </RequireAuth>
+            }
+          >
+            <Route index element={<AdminOverviewPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
+            <Route path="users/:id" element={<AdminUserPage />} />
+            <Route path="namespaces" element={<AdminNamespacesPage />} />
+            <Route path="repositories" element={<AdminRepositoriesPage />} />
+            <Route path="credentials" element={<AdminCredentialsPage />} />
+            <Route path="maintenance" element={<AdminMaintenancePage />} />
+            <Route path="audit" element={<AdminAuditPage />} />
+            <Route path="system" element={<AdminSystemPage />} />
+          </Route>
           <Route path=":namespace" element={<NamespacePage />} />
           <Route path=":namespace/*" element={<RepositoryRouteView />} />
           <Route path="*" element={<NotFoundPage />} />

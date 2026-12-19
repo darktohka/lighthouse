@@ -77,6 +77,10 @@ pub struct AppState {
     pub changes_cache: Arc<ChangesCache>,
     /// Rendered directory listings; see [`crate::layer_cache::ListingCache`].
     pub listing_cache: Arc<ListingCache>,
+    /// Administrator maintenance tasks and their history.
+    pub tasks: Arc<crate::tasks::TaskManager>,
+    /// When this process started serving traffic.
+    pub started_at: chrono::DateTime<chrono::Utc>,
 }
 
 impl AppState {
@@ -84,6 +88,8 @@ impl AppState {
     pub async fn new(config: Config, db: Db) -> anyhow::Result<Self> {
         let storage = Arc::new(Storage::new(&config)?);
         storage.ensure_layout().await?;
+
+        crate::tasks::TaskManager::recover(&db).await?;
 
         let registry = Arc::new(Registry::new(db.clone(), Arc::clone(&storage)));
         let limiters = Arc::new(Limiters::new(&config));
@@ -126,6 +132,8 @@ impl AppState {
             composed_cache,
             changes_cache,
             listing_cache,
+            tasks: Arc::new(crate::tasks::TaskManager::new()),
+            started_at: chrono::Utc::now(),
         })
     }
 

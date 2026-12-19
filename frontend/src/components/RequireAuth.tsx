@@ -7,7 +7,7 @@ import { LoadingState } from './primitives/StateViews'
 
 /** Gates a route behind an authenticated session. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   const location = useLocation()
   const config = useAuthConfig()
   const from = `${location.pathname}${location.search}`
@@ -31,6 +31,13 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   if (status === 'anonymous') {
     return <Navigate to={signInHref(config)} replace state={{ from }} />
+  }
+
+  // A temporary password issued by an administrator must be replaced before
+  // the account can use the rest of the control plane. The settings page is
+  // exempt so the form is reachable.
+  if (user?.must_change_password && location.pathname !== '/settings') {
+    return <Navigate to="/settings?tab=password&required=1" replace />
   }
 
   return <>{children}</>

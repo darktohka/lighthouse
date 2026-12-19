@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { isApiError } from '../api/client'
 import { auth } from '../api/endpoints'
@@ -7,9 +8,13 @@ import { Box, BoxBody, BoxHeader } from './primitives/Box'
 import { Button } from './primitives/Button'
 import { Flash } from './primitives/Flash'
 import { TextInput } from './primitives/TextInput'
+import { useAuth } from '../lib/auth-context'
 import { validateForm, type FieldErrors } from '../lib/forms'
 
 export function PasswordSettingsForm() {
+  const { refreshMe } = useAuth()
+  const [searchParams] = useSearchParams()
+  const required = searchParams.get('required') === '1'
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -49,6 +54,9 @@ export function PasswordSettingsForm() {
         setSaved(
           'Your password has been changed. Other sessions have been signed out.',
         )
+        void refreshMe().catch(() => {
+          /* the change succeeded; the next me() will catch up */
+        })
       },
       (error: unknown) => {
         setSubmitting(false)
@@ -66,6 +74,12 @@ export function PasswordSettingsForm() {
       </BoxHeader>
       <BoxBody>
         <form className="space-y-3" onSubmit={onSubmit} noValidate>
+          {required ? (
+            <Flash variant="warning" title="Replace your temporary password">
+              An administrator issued a temporary password for this account. Choose
+              a new password to continue.
+            </Flash>
+          ) : null}
           {formError ? (
             <Flash variant="danger" onDismiss={() => setFormError(null)}>
               {formError}

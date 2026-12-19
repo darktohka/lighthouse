@@ -132,12 +132,16 @@ async fn user_from_access_token(state: &AppState, token: &str) -> Option<AuthCon
     if session.user_id != claims.sub || !sessions::is_active(&session) {
         return None;
     }
-    let is_admin: Option<bool> = sqlx::query_scalar("SELECT is_admin FROM users WHERE id = ?")
-        .bind(claims.sub)
-        .fetch_optional(&state.db)
-        .await
-        .ok()?;
-    let is_admin = is_admin?;
+    let row: Option<(bool, Option<chrono::DateTime<chrono::Utc>>)> =
+        sqlx::query_as("SELECT is_admin, disabled_at FROM users WHERE id = ?")
+            .bind(claims.sub)
+            .fetch_optional(&state.db)
+            .await
+            .ok()?;
+    let (is_admin, disabled_at) = row?;
+    if disabled_at.is_some() {
+        return None;
+    }
     Some(AuthContext {
         user_id: Some(claims.sub),
         username: Some(claims.username),
@@ -231,6 +235,11 @@ pub async fn authenticate_basic(
             .flatten();
 
     if let Some(user) = user {
+        // A suspended account is indistinguishable from a wrong password on
+        // every Basic-auth surface, and no credential it owns may act for it.
+        if user.disabled_at.is_some() {
+            return AuthContext::anonymous();
+        }
         if user.email_verified {
             if allow_app_password
                 && let Ok(Some(account)) =

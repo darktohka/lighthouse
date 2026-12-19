@@ -150,6 +150,24 @@ pub async fn redeem(
         return Err(invalid_grant());
     }
 
+    // Suspending an account also invalidates every refresh credential it holds.
+    if let Some(user_id) = record.user_id
+        && crate::auth::is_disabled(&state.db, user_id).await
+    {
+        return Err(invalid_grant());
+    }
+    if let Some(service_account_id) = record.service_account_id {
+        let owner: Option<i64> =
+            sqlx::query_scalar("SELECT owner_user_id FROM service_accounts WHERE id = ?")
+                .bind(service_account_id)
+                .fetch_optional(&state.db)
+                .await?;
+        match owner {
+            Some(owner) if !crate::auth::is_disabled(&state.db, owner).await => {}
+            _ => return Err(invalid_grant()),
+        }
+    }
+
     let access = resolve_access(state, &record, requested).await;
 
     let updated = sqlx::query(

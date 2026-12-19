@@ -57,6 +57,7 @@ src/
 ├── logging.rs               tracing init (stdout + daily file), request_log middleware, client_ip/ua
 ├── db.rs                    pool (WAL/busy_timeout/FK), migrate(), with_busy_retry()
 ├── state.rs                 AppState, AuthContext
+├── tasks.rs                 administrator maintenance task manager + DB history
 ├── routes.rs                integration: mounts oci::router + api::router + static SPA fallback
 ├── models.rs                sqlx row structs shared by all modules
 │
@@ -102,7 +103,16 @@ src/
 │   ├── service_accounts.rs  service-account management UI API
 │   ├── analytics.rs         disk usage, unique/shared, largest tags, pull stats
 │   ├── activity.rs          timeline feed
-│   └── layers.rs            manifest/config JSON + layer filesystem browser
+│   ├── layers.rs            manifest/config JSON + layer filesystem browser
+│   └── admin/               instance-wide administration plane (Admin extractor)
+│       ├── overview.rs      counts, storage and runtime summary
+│       ├── users.rs         user lifecycle, password/2FA/session administration
+│       ├── content.rs       namespaces, repositories and tags
+│       ├── credentials.rs   global app-password/service-account inventory
+│       ├── maintenance.rs   task start/list/poll
+│       ├── audit.rs         admin/login/registry event browsing
+│       ├── system.rs        read-only effective configuration
+│       └── shared.rs        audit helper, origin guard, confirmation + paging helpers
 │
 └── static_files.rs          serves the built Vite `dist/` with SPA fallback
 ```

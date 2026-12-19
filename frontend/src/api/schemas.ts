@@ -603,6 +603,8 @@ export const authUserSchema = v.object({
   /** False for accounts provisioned through OpenID Connect (no password). */
   has_password: v.boolean(),
   is_admin: v.boolean(),
+  /** True after an administrator assigns a temporary password. */
+  must_change_password: v.boolean(),
   avatar_url: v.nullable(v.string()),
   avatar_hash: v.string(),
   theme: v.fallback(v.picklist(['light', 'dark']), 'light'),
@@ -1032,4 +1034,580 @@ export const twoFactorDisableFormSchema = v.object({
 })
 export type TwoFactorDisableForm = v.InferOutput<
   typeof twoFactorDisableFormSchema
+>
+
+// ---------------------------------------------------------------------------
+// Administration (API.md §14)
+// ---------------------------------------------------------------------------
+
+/** Minimal identity reference used by admin lists. */
+export const adminUserRefSchema = v.object({
+  id: v.number(),
+  username: v.string(),
+  avatar_hash: v.string(),
+})
+export type AdminUserRef = v.InferOutput<typeof adminUserRefSchema>
+
+export const adminUserListItemSchema = v.object({
+  id: v.number(),
+  username: v.string(),
+  email: v.string(),
+  first_name: v.nullable(v.string()),
+  last_name: v.nullable(v.string()),
+  email_verified: v.boolean(),
+  is_admin: v.boolean(),
+  has_password: v.boolean(),
+  two_factor_enabled: v.boolean(),
+  disabled: v.boolean(),
+  disabled_at: v.nullable(timestampSchema),
+  disabled_reason: v.nullable(v.string()),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+  last_login_at: v.nullable(timestampSchema),
+  repository_count: v.number(),
+  avatar_hash: v.string(),
+})
+export type AdminUserListItem = v.InferOutput<typeof adminUserListItemSchema>
+
+export const adminUserSchema = v.object({
+  id: v.number(),
+  username: v.string(),
+  email: v.string(),
+  first_name: v.nullable(v.string()),
+  last_name: v.nullable(v.string()),
+  email_verified: v.boolean(),
+  is_admin: v.boolean(),
+  has_password: v.boolean(),
+  must_change_password: v.boolean(),
+  disabled: v.boolean(),
+  disabled_at: v.nullable(timestampSchema),
+  disabled_reason: v.nullable(v.string()),
+  disabled_by_user_id: v.nullable(v.number()),
+  bio: v.nullable(v.string()),
+  company: v.nullable(v.string()),
+  location: v.nullable(v.string()),
+  website: v.nullable(v.string()),
+  avatar_url: v.nullable(v.string()),
+  avatar_hash: v.string(),
+  theme: v.picklist(['light', 'dark']),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+})
+export type AdminUser = v.InferOutput<typeof adminUserSchema>
+
+export const adminUserResponseSchema = v.object({ user: adminUserSchema })
+export type AdminUserResponse = v.InferOutput<typeof adminUserResponseSchema>
+
+export const adminOidcIdentitySchema = v.object({
+  id: v.number(),
+  provider: v.string(),
+  subject: v.string(),
+  email: v.nullable(v.string()),
+  preferred_username: v.nullable(v.string()),
+  groups: v.unknown(),
+  last_login_at: v.nullable(timestampSchema),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+})
+export type AdminOidcIdentity = v.InferOutput<typeof adminOidcIdentitySchema>
+
+export const adminOidcGrantSchema = v.object({
+  id: v.number(),
+  provider: v.string(),
+  group_name: v.string(),
+  namespace_name: v.nullable(v.string()),
+  repository_name: v.nullable(v.string()),
+  access: v.picklist(['pull', 'push', 'manage']),
+  created_at: timestampSchema,
+})
+export type AdminOidcGrant = v.InferOutput<typeof adminOidcGrantSchema>
+
+export const adminOwnedNamespaceSchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  kind: namespaceKindSchema,
+  is_public: v.boolean(),
+  repository_count: v.number(),
+  member_count: v.number(),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+})
+export type AdminOwnedNamespace = v.InferOutput<
+  typeof adminOwnedNamespaceSchema
+>
+
+export const adminMembershipSchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  role: namespaceMemberRoleSchema,
+  created_at: timestampSchema,
+})
+export type AdminMembership = v.InferOutput<typeof adminMembershipSchema>
+
+/** Admin app-password metadata (never the secret). */
+export const adminAppPasswordSchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  category_id: v.nullable(v.number()),
+  token_prefix: v.string(),
+  token_suffix: v.string(),
+  created_at: timestampSchema,
+  last_used_at: v.nullable(timestampSchema),
+})
+export type AdminAppPassword = v.InferOutput<typeof adminAppPasswordSchema>
+
+export const adminServiceAccountSchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  username: v.string(),
+  description: v.nullable(v.string()),
+  category_id: v.nullable(v.number()),
+  token_prefix: v.string(),
+  token_suffix: v.string(),
+  created_at: timestampSchema,
+  last_used_at: v.nullable(timestampSchema),
+  grant_count: v.number(),
+  ip_range_count: v.number(),
+})
+export type AdminServiceAccount = v.InferOutput<
+  typeof adminServiceAccountSchema
+>
+
+export const adminSessionSchema = v.object({
+  id: v.string(),
+  user_agent: v.nullable(v.string()),
+  ip: v.nullable(v.string()),
+  created_at: timestampSchema,
+  last_seen_at: timestampSchema,
+  expires_at: timestampSchema,
+  revoked: v.boolean(),
+  active: v.boolean(),
+})
+export type AdminSession = v.InferOutput<typeof adminSessionSchema>
+
+export const adminActivitySchema = v.object({
+  id: v.number(),
+  kind: v.string(),
+  summary: v.string(),
+  metadata: v.unknown(),
+  created_at: timestampSchema,
+})
+export type AdminActivity = v.InferOutput<typeof adminActivitySchema>
+
+export const adminUserDetailSchema = v.object({
+  user: adminUserSchema,
+  security: v.object({
+    two_factor_enabled: v.boolean(),
+    backup_codes_remaining: v.number(),
+    active_sessions: v.number(),
+    active_registry_refresh_tokens: v.number(),
+  }),
+  oidc_identities: v.array(adminOidcIdentitySchema),
+  oidc_grants: v.array(adminOidcGrantSchema),
+  namespaces_owned: v.array(adminOwnedNamespaceSchema),
+  namespace_memberships: v.array(adminMembershipSchema),
+  app_passwords: v.array(adminAppPasswordSchema),
+  service_accounts: v.array(adminServiceAccountSchema),
+  sessions: v.array(adminSessionSchema),
+  stats: v.object({
+    repository_count: v.number(),
+    tag_count: v.number(),
+    blob_bytes: v.number(),
+    pull_count: v.number(),
+    pull_events: v.number(),
+  }),
+  recent_login_events: v.array(loginEventSchema),
+  recent_activity: v.array(adminActivitySchema),
+})
+export type AdminUserDetail = v.InferOutput<typeof adminUserDetailSchema>
+
+export const adminTaskSchema = v.object({
+  id: v.string(),
+  kind: v.string(),
+  status: v.picklist(['queued', 'running', 'succeeded', 'failed']),
+  params: v.unknown(),
+  result: v.nullable(v.unknown()),
+  error: v.nullable(v.string()),
+  actor_user_id: v.nullable(v.number()),
+  actor_username: v.nullable(v.string()),
+  created_at: timestampSchema,
+  started_at: v.nullable(timestampSchema),
+  finished_at: v.nullable(timestampSchema),
+})
+export type AdminTask = v.InferOutput<typeof adminTaskSchema>
+
+export const adminTaskListSchema = v.object({
+  items: v.array(adminTaskSchema),
+})
+export type AdminTaskList = v.InferOutput<typeof adminTaskListSchema>
+
+export const adminAuditEntrySchema = v.object({
+  id: v.number(),
+  actor_user_id: v.nullable(v.number()),
+  actor_username: v.string(),
+  action: v.string(),
+  target_kind: v.string(),
+  target_id: v.nullable(v.number()),
+  target_label: v.string(),
+  summary: v.string(),
+  metadata: v.unknown(),
+  ip: v.nullable(v.string()),
+  user_agent: v.nullable(v.string()),
+  success: v.boolean(),
+  error: v.nullable(v.string()),
+  created_at: timestampSchema,
+})
+export type AdminAuditEntry = v.InferOutput<typeof adminAuditEntrySchema>
+
+export const adminOverviewSchema = v.object({
+  counts: v.object({
+    users: v.number(),
+    verified_users: v.number(),
+    admin_users: v.number(),
+    passwordless_users: v.number(),
+    two_factor_users: v.number(),
+    disabled_users: v.number(),
+    namespaces: v.number(),
+    user_namespaces: v.number(),
+    workspaces: v.number(),
+    repositories: v.number(),
+    public_repositories: v.number(),
+    hidden_repositories: v.number(),
+    tags: v.number(),
+    manifests: v.number(),
+    blobs: v.number(),
+    active_sessions: v.number(),
+    uploads: v.number(),
+    upload_bytes: v.number(),
+    pulls_24h: v.number(),
+    pushes_24h: v.number(),
+    logins_24h: v.number(),
+    failed_logins_24h: v.number(),
+  }),
+  storage: v.object({
+    blob_bytes: v.number(),
+    database_bytes: v.number(),
+    database_wal_bytes: v.number(),
+    top_repositories: v.array(
+      v.object({ name: v.string(), size: v.number() }),
+    ),
+  }),
+  runtime: v.object({
+    version: v.string(),
+    started_at: timestampSchema,
+    uptime_seconds: v.number(),
+    public_host: v.string(),
+    base_url: v.string(),
+    janitor_next_run: timestampSchema,
+  }),
+  series: v.object({
+    signups: v.array(v.object({ day: v.string(), count: v.number() })),
+    pulls: v.array(v.object({ day: v.string(), count: v.number() })),
+    pushes: v.array(v.object({ day: v.string(), count: v.number() })),
+  }),
+  last_gc: v.nullable(adminTaskSchema),
+  recent_tasks: v.array(adminTaskSchema),
+  recent_audit: v.array(adminAuditEntrySchema),
+})
+export type AdminOverview = v.InferOutput<typeof adminOverviewSchema>
+
+export const adminSystemSchema = v.object({
+  version: v.string(),
+  started_at: timestampSchema,
+  uptime_seconds: v.number(),
+  database: v.object({
+    path: v.nullable(v.string()),
+    bytes: v.number(),
+    wal_bytes: v.number(),
+  }),
+  security: v.object({
+    jwt_secret_configured: v.boolean(),
+    brevo_key_configured: v.boolean(),
+  }),
+  config: v.object({
+    public_host: v.string(),
+    base_url: v.string(),
+    registration_enabled: v.boolean(),
+    local_login_enabled: v.boolean(),
+    anonymous_access_enabled: v.boolean(),
+    two_factor_enabled: v.boolean(),
+    email_enabled: v.boolean(),
+    email_sender: v.string(),
+    captcha_enabled: v.boolean(),
+    captcha_difficulty: v.number(),
+    trust_proxy: v.boolean(),
+    trusted_proxy_cidrs: v.array(v.string()),
+    cookie_secure: v.boolean(),
+    max_blob_size: v.nullable(v.number()),
+    ttl: v.object({
+      access_token_secs: v.number(),
+      refresh_token_secs: v.number(),
+      email_verification_secs: v.number(),
+      password_reset_secs: v.number(),
+      upload_session_secs: v.number(),
+      registry_token_secs: v.number(),
+      mfa_token_secs: v.number(),
+      registry_refresh_token_secs: v.number(),
+    }),
+    gc_grace_secs: v.number(),
+    rate_limits: v.object({
+      login_per_minute: v.number(),
+      register_per_hour: v.number(),
+    }),
+    caches: v.object({
+      layer_max_bytes: v.number(),
+      composed_bytes: v.number(),
+      changes_bytes: v.number(),
+      listing_bytes: v.number(),
+      ttl_secs: v.number(),
+      layer_max_scan_bytes: v.number(),
+      layer_max_entries: v.number(),
+    }),
+  }),
+  oidc_providers: v.array(
+    v.object({
+      id: v.string(),
+      display_name: v.string(),
+      issuer: v.string(),
+      scopes: v.array(v.string()),
+      groups_claim: v.string(),
+      allow_signup: v.boolean(),
+      callback_url: v.string(),
+      mapping_count: v.number(),
+      client_secret_configured: v.boolean(),
+    }),
+  ),
+})
+export type AdminSystem = v.InferOutput<typeof adminSystemSchema>
+
+export const adminLoginEventSchema = v.object({
+  id: v.number(),
+  user_id: v.nullable(v.number()),
+  username: v.nullable(v.string()),
+  service_account_id: v.nullable(v.number()),
+  service_account_username: v.nullable(v.string()),
+  username_attempted: v.nullable(v.string()),
+  success: v.boolean(),
+  kind: v.string(),
+  ip: v.nullable(v.string()),
+  user_agent: v.nullable(v.string()),
+  created_at: timestampSchema,
+})
+export type AdminLoginEvent = v.InferOutput<typeof adminLoginEventSchema>
+
+export const adminRegistryEventSchema = v.object({
+  id: v.number(),
+  action: v.string(),
+  repository_id: v.nullable(v.number()),
+  repository_name: v.nullable(v.string()),
+  reference: v.nullable(v.string()),
+  digest: v.nullable(v.string()),
+  media_type: v.nullable(v.string()),
+  user_id: v.nullable(v.number()),
+  username: v.nullable(v.string()),
+  service_account_id: v.nullable(v.number()),
+  service_account_username: v.nullable(v.string()),
+  is_anonymous: v.boolean(),
+  ip: v.nullable(v.string()),
+  user_agent: v.nullable(v.string()),
+  status: v.nullable(v.number()),
+  created_at: timestampSchema,
+})
+export type AdminRegistryEvent = v.InferOutput<
+  typeof adminRegistryEventSchema
+>
+
+export const adminNamespaceListItemSchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  kind: namespaceKindSchema,
+  owner: v.nullable(adminUserRefSchema),
+  description: v.nullable(v.string()),
+  is_public: v.boolean(),
+  repository_count: v.number(),
+  member_count: v.number(),
+  created_at: timestampSchema,
+  updated_at: timestampSchema,
+})
+export type AdminNamespaceListItem = v.InferOutput<
+  typeof adminNamespaceListItemSchema
+>
+
+export const adminNamespaceMemberSchema = v.object({
+  user: adminUserRefSchema,
+  role: namespaceMemberRoleSchema,
+  created_at: timestampSchema,
+})
+export type AdminNamespaceMember = v.InferOutput<
+  typeof adminNamespaceMemberSchema
+>
+
+export const adminNamespaceRepositorySchema = v.object({
+  id: v.number(),
+  name: v.string(),
+  path: v.string(),
+  is_public: v.boolean(),
+  description: v.nullable(v.string()),
+  is_hidden: v.boolean(),
+  tag_count: v.number(),
+  size: v.number(),
+  updated_at: timestampSchema,
+})
+export type AdminNamespaceRepository = v.InferOutput<
+  typeof adminNamespaceRepositorySchema
+>
+
+export const adminNamespaceDetailSchema = v.object({
+  namespace: adminNamespaceListItemSchema,
+  members: v.array(adminNamespaceMemberSchema),
+  repositories: v.array(adminNamespaceRepositorySchema),
+})
+export type AdminNamespaceDetail = v.InferOutput<
+  typeof adminNamespaceDetailSchema
+>
+
+export const adminRepositoryListItemSchema = v.object({
+  id: v.number(),
+  namespace: v.string(),
+  name: v.string(),
+  path: v.string(),
+  description: v.nullable(v.string()),
+  is_public: v.boolean(),
+  is_hidden: v.boolean(),
+  tag_count: v.number(),
+  size: v.number(),
+  updated_at: timestampSchema,
+  created_at: timestampSchema,
+})
+export type AdminRepositoryListItem = v.InferOutput<
+  typeof adminRepositoryListItemSchema
+>
+
+export const adminRepositoryTagSchema = v.object({
+  name: v.string(),
+  digest: v.string(),
+  size: v.number(),
+  updated_at: timestampSchema,
+})
+export type AdminRepositoryTag = v.InferOutput<
+  typeof adminRepositoryTagSchema
+>
+
+export const adminRepositoryDetailSchema = v.object({
+  repository: v.object({
+    id: v.number(),
+    namespace: v.string(),
+    name: v.string(),
+    path: v.string(),
+    description: v.nullable(v.string()),
+    is_public: v.boolean(),
+    is_hidden: v.boolean(),
+    tag_count: v.number(),
+    size: v.number(),
+    updated_at: timestampSchema,
+    created_at: timestampSchema,
+    pull_count: v.number(),
+    manifest_count: v.number(),
+    created_by: v.nullable(adminUserRefSchema),
+  }),
+  tags: v.array(adminRepositoryTagSchema),
+})
+export type AdminRepositoryDetail = v.InferOutput<
+  typeof adminRepositoryDetailSchema
+>
+
+export const adminCredentialAppPasswordSchema = v.object({
+  id: v.number(),
+  user_id: v.number(),
+  username: v.string(),
+  name: v.string(),
+  category_id: v.nullable(v.number()),
+  token_prefix: v.string(),
+  token_suffix: v.string(),
+  created_at: timestampSchema,
+  last_used_at: v.nullable(timestampSchema),
+})
+export type AdminCredentialAppPassword = v.InferOutput<
+  typeof adminCredentialAppPasswordSchema
+>
+
+export const adminCredentialServiceAccountSchema = v.object({
+  id: v.number(),
+  owner_user_id: v.number(),
+  owner_username: v.string(),
+  name: v.string(),
+  username: v.string(),
+  description: v.nullable(v.string()),
+  category_id: v.nullable(v.number()),
+  token_prefix: v.string(),
+  token_suffix: v.string(),
+  created_at: timestampSchema,
+  last_used_at: v.nullable(timestampSchema),
+  grant_count: v.number(),
+  ip_range_count: v.number(),
+})
+export type AdminCredentialServiceAccount = v.InferOutput<
+  typeof adminCredentialServiceAccountSchema
+>
+
+// Admin request payloads.
+
+export const adminCreateUserSchema = v.object({
+  username: v.string(),
+  email: v.string(),
+  password: v.optional(v.string()),
+  first_name: v.optional(v.string()),
+  last_name: v.optional(v.string()),
+  email_verified: v.boolean(),
+  is_admin: v.boolean(),
+})
+export type AdminCreateUser = v.InferOutput<typeof adminCreateUserSchema>
+
+export const adminUpdateUserSchema = v.object({
+  email: v.optional(v.string()),
+  email_verified: v.optional(v.boolean()),
+  first_name: v.optional(v.nullable(v.string())),
+  last_name: v.optional(v.nullable(v.string())),
+  bio: v.optional(v.nullable(v.string())),
+  company: v.optional(v.nullable(v.string())),
+  location: v.optional(v.nullable(v.string())),
+  website: v.optional(v.nullable(v.string())),
+  avatar_url: v.optional(v.nullable(v.string())),
+  theme: v.optional(v.picklist(['light', 'dark'])),
+  is_admin: v.optional(v.boolean()),
+})
+export type AdminUpdateUser = v.InferOutput<typeof adminUpdateUserSchema>
+
+export const adminPasswordResetResultSchema = v.union([
+  v.object({
+    reset_url: v.string(),
+    expires_at: timestampSchema,
+    emailed: v.boolean(),
+    email_delivery_enabled: v.boolean(),
+  }),
+  v.object({
+    password: v.string(),
+    generated: v.boolean(),
+    must_change_password: v.boolean(),
+  }),
+])
+export type AdminPasswordResetResult = v.InferOutput<
+  typeof adminPasswordResetResultSchema
+>
+
+export const adminSetPasswordResultSchema = v.object({
+  password_set: v.boolean(),
+  must_change_password: v.boolean(),
+})
+export type AdminSetPasswordResult = v.InferOutput<
+  typeof adminSetPasswordResultSchema
+>
+
+export const adminResendVerificationResultSchema = v.object({
+  sent: v.boolean(),
+  verify_url: v.string(),
+  email_delivery_enabled: v.boolean(),
+})
+export type AdminResendVerificationResult = v.InferOutput<
+  typeof adminResendVerificationResultSchema
 >

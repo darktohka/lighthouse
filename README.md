@@ -54,6 +54,7 @@ Everything lives in [`docs/`](docs/):
 | [`LAYER_BROWSER.md`](docs/LAYER_BROWSER.md) | layer filesystem browsing design and safety caps |
 | [`DEVELOPMENT.md`](docs/DEVELOPMENT.md) | **run the dev servers**, first push, troubleshooting |
 | [`DEPLOYMENT.md`](docs/DEPLOYMENT.md) | building, running, reverse proxy, backups |
+| [`ADMIN.md`](docs/ADMIN.md) | administration panel, user lifecycle, maintenance tasks, audit |
 | [`FRONTEND.md`](docs/FRONTEND.md) | frontend structure, theming and API layer |
 | [`DATABASE.md`](docs/DATABASE.md) | schema overview |
 

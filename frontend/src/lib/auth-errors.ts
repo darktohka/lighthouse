@@ -10,6 +10,8 @@ export function authErrorMessage(error: unknown): string {
       return 'Incorrect username/e-mail or password.'
     case 'email_not_verified':
       return 'Your e-mail address is not verified yet. Check your inbox or resend the verification e-mail.'
+    case 'account_disabled':
+      return 'This account has been suspended by an administrator.'
     case 'username_taken':
       return 'That username is already taken.'
     case 'namespace_taken':

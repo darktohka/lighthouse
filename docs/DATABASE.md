@@ -29,13 +29,15 @@ backoff for operations that can still collide.
 ### Identity
 | Table | Purpose |
 |---|---|
-| `users` | accounts, Argon2id hash, profile, verification flag, TOTP state |
+| `users` | accounts, Argon2id hash, profile, verification flag, TOTP state, suspension (`disabled_at`, `disabled_reason`, `disabled_by_user_id`) and the temporary-password flag |
 | `sessions` | refresh-token families; `id` is also the access-token `jti` |
 | `email_tokens` | single-use verification / password-reset tokens |
 | `totp_backup_codes` | single-use Argon2id-hashed 2FA recovery codes |
 | `app_passwords` | SHA-256-hashed registry credentials for human accounts; `category_id` groups them |
 | `app_password_categories` | owner-scoped groupings for app passwords |
 | `login_events` | password, service-token, app-password, two-factor, OIDC and refresh usage history |
+| `admin_audit` | administrator action trail (actor snapshot, target, metadata, IP/UA, outcome) |
+| `admin_tasks` | persisted maintenance-task history and results |
 
 ### Namespaces and repositories
 | Table | Purpose |
@@ -240,6 +242,10 @@ Migrations run in filename order at startup.
 - `0010_oidc.sql` creates `oidc_identities`, `oidc_login_states`,
   `oidc_login_tickets` and `oidc_grants` for OpenID Connect sign-in; all four
   cascade from `users`.
+- `0012_admin.sql` adds the suspension columns and `must_change_password` to
+  `users`, creates `admin_audit` and `admin_tasks`, and indexes
+  `login_events(created_at)` / `registry_events(created_at)` for the global
+  audit pages.
 
 ## Maintenance
 

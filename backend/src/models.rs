@@ -20,6 +20,12 @@ pub struct User {
     pub password_hash: String,
     pub email_verified: bool,
     pub is_admin: bool,
+    /// NULL while the account is active; set when an administrator suspends it.
+    pub disabled_at: Option<DateTime<Utc>>,
+    pub disabled_reason: Option<String>,
+    pub disabled_by_user_id: Option<i64>,
+    /// Set when an administrator assigned a temporary password.
+    pub must_change_password: bool,
     pub bio: Option<String>,
     pub company: Option<String>,
     pub location: Option<String>,

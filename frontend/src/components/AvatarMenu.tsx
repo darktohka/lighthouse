@@ -1,4 +1,4 @@
-import { ChevronDownIcon, SignOutIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, ShieldCheckIcon, SignOutIcon } from "@primer/octicons-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -111,6 +111,17 @@ export function AvatarMenu() {
           >
             Settings
           </Link>
+          {user.is_admin ? (
+            <Link
+              role="menuitem"
+              to="/admin"
+              onClick={() => setOpen(false)}
+              className={menuItemClass}
+            >
+              <ShieldCheckIcon size={14} aria-hidden="true" />
+              Administration
+            </Link>
+          ) : null}
           <div className="my-1 border-t border-border" />
           <button
             type="button"

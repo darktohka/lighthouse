@@ -537,3 +537,19 @@ on every sign-in.
 
 The full reference — variables, provider examples, mapping format, endpoints,
 security properties and troubleshooting — is in [`OIDC.md`](OIDC.md).
+
+
+---
+
+## 13. Suspended accounts
+
+`users.disabled_at` is set by an administrator. A suspended account cannot
+complete any authentication path: password login, two-factor completion, OpenID
+Connect, control-plane access-token resolution, refresh-token rotation, app
+passwords, service-account tokens or registry refresh-token redemption. The
+error code is `account_disabled` (`403`). Suspension also revokes the account's
+web sessions and registry refresh tokens. Registry bearer tokens already issued
+keep working until their short TTL expires (five minutes by default).
+
+Administrators are managed in the panel at `/admin`; see
+[`ADMIN.md`](ADMIN.md).

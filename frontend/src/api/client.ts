@@ -258,6 +258,16 @@ export const api = {
     return request('DELETE', path, schema, options)
   },
 
+  /** DELETE with a JSON body, for destructive actions that require confirmation. */
+  deleteJson<T>(
+    path: string,
+    schema: v.GenericSchema<unknown, T>,
+    body?: unknown,
+    options: RequestOptions = {},
+  ): Promise<T> {
+    return request('DELETE', path, schema, { ...options, body })
+  },
+
   /** POST / DELETE for `204 No Content` endpoints. */
   postVoid(
     path: string,
@@ -269,6 +279,15 @@ export const api = {
 
   deleteVoid(path: string, options: RequestOptions = {}): Promise<void> {
     return send('DELETE', path, options)
+  },
+
+  /** DELETE with a JSON body; used by admin destructive actions. */
+  deleteVoidJson(
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {},
+  ): Promise<void> {
+    return send('DELETE', path, { ...options, body })
   },
 
   /**

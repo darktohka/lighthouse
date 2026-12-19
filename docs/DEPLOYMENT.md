@@ -146,6 +146,10 @@ sqlite3 database/lighthouse.db \
 docker compose start lighthouse
 ```
 
+Once promoted, use **Admin → Users** in the web UI to manage the rest. The
+panel can create accounts, suspend them, reset passwords/two-factor, revoke
+credentials and run maintenance tasks; see [`ADMIN.md`](ADMIN.md).
+
 ---
 
 ## Reverse proxy (Caddy)

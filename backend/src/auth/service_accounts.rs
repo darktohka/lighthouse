@@ -42,6 +42,11 @@ pub async fn authenticate(
     if !tokens::verify_service_token(&account.token_hash, candidate) {
         return Ok(None);
     }
+    // Service accounts act for their owner, so suspending the owner also
+    // suspends every token the account holds.
+    if crate::auth::is_disabled(&state.db, account.owner_user_id).await {
+        return Ok(None);
+    }
     if !ip_ranges::allowed(&state.db, account.id, ip).await {
         return Ok(None);
     }

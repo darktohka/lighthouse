@@ -16,6 +16,7 @@
 //! `404 not_found`, never `403`, so private resources stay unenumerable.
 
 pub mod activity;
+pub mod admin;
 pub mod analytics;
 pub mod app_passwords;
 pub mod layers;
@@ -818,6 +819,7 @@ pub fn parse_metadata(raw: Option<&str>) -> Value {
 /// Merges every control-plane submodule router.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(admin::router())
         .merge(users::router())
         .merge(namespaces::router())
         .merge(repositories::router())

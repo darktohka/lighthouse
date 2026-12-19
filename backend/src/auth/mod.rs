@@ -58,6 +58,31 @@ pub async fn record_login_event(db: &Db, attempt: LoginAttempt<'_>) {
     }
 }
 
+/// Whether an account has been suspended by an administrator.
+///
+/// Missing rows count as disabled so a deleted account can never authenticate.
+pub async fn is_disabled(db: &Db, user_id: i64) -> bool {
+    let state: Option<Option<chrono::DateTime<chrono::Utc>>> =
+        sqlx::query_scalar("SELECT disabled_at FROM users WHERE id = ?")
+            .bind(user_id)
+            .fetch_optional(db)
+            .await
+            .unwrap_or(None);
+    match state {
+        Some(disabled_at) => disabled_at.is_some(),
+        None => true,
+    }
+}
+
+/// The uniform rejection for a suspended account.
+pub fn account_disabled() -> crate::error::ApiError {
+    crate::error::ApiError::new(
+        axum::http::StatusCode::FORBIDDEN,
+        "account_disabled",
+        "this account has been suspended by an administrator",
+    )
+}
+
 /// Builds the `/api/auth/*` router.
 ///
 /// The identity middleware is applied globally in [`crate::routes::build`];

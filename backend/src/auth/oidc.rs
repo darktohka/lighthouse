@@ -450,6 +450,13 @@ async fn finish_callback(
         .await
         .map_err(|err| CallbackFailure::new("provisioning_failed", err.message))?;
 
+    if user.disabled_at.is_some() {
+        return Err(CallbackFailure::new(
+            "account_disabled",
+            "this account has been suspended by an administrator",
+        ));
+    }
+
     let (cookie, refresh_token) =
         auth_handlers::establish_session(state, headers, &user, ip, "oidc")
             .await
